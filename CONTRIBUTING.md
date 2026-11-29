@@ -13,10 +13,8 @@ so they need no token and make no live PR/comment/state changes.
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -r requirements-test.txt
-# --require-hashes flips pip into hash-checking mode for the whole
-# invocation, so the unhashed test manifest installs separately.
-python -m pip install --require-hashes -r requirements-lint.txt
+python -m pip install --require-hashes --only-binary=:all: -r requirements-test.txt
+python -m pip install --require-hashes --only-binary=:all: -r requirements-lint.txt
 ```
 
 On Windows, create the environment with `python -m venv .venv` and activate
@@ -46,7 +44,7 @@ or on any skipped test. Individual suites run the same way, for example
 `python -m pytest tests/test_action.py`.
 CI runs the same tests and Python lint on Linux, Windows, and macOS across both
 supported Python versions. The separate workflow audit pins actionlint
-1.7.12 and zizmor — zizmor's version lives in `requirements-zizmor.txt`,
+1.7.12-queue.3 and zizmor — zizmor's version lives in `requirements-zizmor.txt`,
 hash-verified at install time and updated by Dependabot; its installation
 steps checksum-verify actionlint.
 Zizmor can run offline locally; disclose that limitation when reporting results.

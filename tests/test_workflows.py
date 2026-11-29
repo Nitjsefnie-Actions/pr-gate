@@ -265,11 +265,6 @@ def test_audit_glob_covers_every_tracked_requirements_manifest(tmp):
 
 def test_lint_manifest_is_hash_pinned_and_dependabot_visible(tmp):
     del tmp
-    workflow = _workflow('lint.yml')
-    job = workflow['jobs']['lint']
-    runs = [step['run'] for step in job['steps'] if 'run' in step]
-    assert 'python -m pip install --require-hashes -r requirements-lint.txt' in runs, (
-        'the lint gates must install from the hash-pinned root manifest')
     manifest = ROOT / 'requirements-lint.txt'
     assert manifest.is_file(), 'missing requirements-lint.txt'
     ignore = (ROOT / '.gitignore').read_text(encoding='utf-8').splitlines()
@@ -291,6 +286,16 @@ def test_lint_manifest_is_hash_pinned_and_dependabot_visible(tmp):
     named = {entry.split('==')[0] for entry in entries}
     assert {'pylint', 'pycodestyle', 'pyright'} <= named, (
         'the manifest must pin the three tools the lint and types gates run')
+
+
+def test_every_ci_install_is_hash_checked_wheel_only_and_retried(tmp):
+    del tmp
+    flags = ('--require-hashes', '--only-binary=:all:', '--retries 8', '--timeout 60')
+    for name in ('tests', 'lint', 'types'):
+        runs = [step['run'] for job in _workflow(f'{name}.yml')['jobs'].values()
+                for step in job.get('steps', []) if 'pip install' in step.get('run', '')]
+        assert runs and all(flag in run for run in runs for flag in flags), name
+    assert all('--hash=sha256:' in e for e in _manifest_entries(ROOT / 'requirements-test.txt'))
 
 
 def test_lint_workflow_runs_both_defect_linters_from_the_pinned_manifest(tmp):
@@ -318,14 +323,9 @@ def test_lint_workflow_runs_both_defect_linters_from_the_pinned_manifest(tmp):
     linters = [step for step in steps
                if step.get('run', '').startswith('git ls-files')]
     assert len(linters) == 2, 'exactly the two linters gate; nothing else runs the file list'
-    assert steps.index(linters[0]) > install_index, (
-        'both linters must run after the toolchain install')
-    assert steps.index(linters[1]) > install_index, (
-        'both linters must run after the toolchain install')
-    assert steps.index(linters[0]) > test_install_index, (
-        'both linters must run after the test dependencies install')
-    assert steps.index(linters[1]) > test_install_index, (
-        'both linters must run after the test dependencies install')
+    for linter in linters:
+        assert steps.index(linter) > max(install_index, test_install_index), (
+            'both linters must run after the toolchain and test dependency installs')
     # One push reports both gates: pylint still runs when pycodestyle is
     # red, never when the install itself failed (actionlint.yml's pattern).
     assert '!cancelled()' in linters[1].get('if', ''), (
@@ -338,12 +338,8 @@ def test_types_workflow_gates_on_the_ratchet_after_the_toolchain(tmp):
     job = workflow['jobs']['types']
     steps = job['steps']
     runs = [step['run'] for step in steps if 'run' in step]
-    assert 'python -m pip install --require-hashes -r requirements-lint.txt' in runs
     assert any('requirements-test.txt' in run for run in runs), (
         'pyright resolves imports from tests/, so PyYAML must be installed')
-    assert any('--outputjson' in run for run in runs), (
-        'the gate consumes the machine-readable report, so pyright must '
-        'produce one')
     pyright_step = next((step for step in steps
                          if '--outputjson' in step.get('run', '')), None)
     assert pyright_step is not None
@@ -821,6 +817,7 @@ def test_dependabot_updates_actions_and_pip_weekly_in_utc_and_groups_whole_famil
     actions = next(entry for entry in updates
                    if entry['package-ecosystem'] == 'github-actions')
     pip = next(entry for entry in updates if entry['package-ecosystem'] == 'pip')
+    assert 'versioning-strategy' not in pip, 'the fleet leaves Dependabot on its default'
     for entry in (actions, pip):
         assert entry['directory'] == '/'
         assert entry['schedule']['interval'] == 'weekly'
@@ -1119,11 +1116,10 @@ def test_pyyaml_pin_agrees_across_the_hash_pinned_manifests(tmp):
     pins = {}
     for name in ('requirements-test.txt', 'requirements-actionlint.txt'):
         matches = [entry for entry in _manifest_entries(ROOT / name)
-                   if entry.startswith('PyYAML==')]
+                   if entry.lower().startswith('pyyaml==')]
         assert len(matches) == 1, f'{name}: expected exactly one PyYAML pin'
-        # requirements-test.txt is deliberately unhashed, so the pin that
-        # must agree is the name==version token, not the whole entry.
-        pins[name] = matches[0].split()[0]
+        # pip names are case-insensitive and the hash lists differ by manifest.
+        pins[name] = matches[0].split()[0].lower()
     assert pins['requirements-test.txt'] == pins['requirements-actionlint.txt'], (
         'the two manifests must pin the same PyYAML release: the actionlint '
         'job and the suites import the same module')
