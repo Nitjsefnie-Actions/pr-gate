@@ -196,9 +196,9 @@ jobs:
         # actionlint accepts workflows, not a composite action as a top-level
         # file. The generated workflow gives it one: the action's inputs
         # become workflow_dispatch inputs and its steps are copied verbatim,
-        # so actionlint checks only those steps' expressions and shell. No
-        # step calls the action: actionlint resolves `uses: ./` only in the
-        # project, not RUNNER_TEMP. Never run.
+        # so actionlint lints only those steps. No step calls the action:
+        # actionlint resolves `uses: ./` only in the project, not
+        # RUNNER_TEMP. The wrapper is never run.
         run: |
           python - <<'PYTHON'
           import os

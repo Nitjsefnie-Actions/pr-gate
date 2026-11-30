@@ -168,11 +168,12 @@ def test_the_generated_wrapper_mirrors_the_composite_action(tmp):
         Loader=loader)
     inputs = {name: {'description': spec['description'], 'type': 'string'}
               for name, spec in action['inputs'].items()}
-    assert wrapper['on'] == {'workflow_dispatch': {'inputs': inputs}}
-    assert wrapper['permissions'] == {}
-    assert wrapper['jobs']['action']['runs-on'] == 'ubuntu-latest'
-    assert wrapper['jobs']['action']['steps'] == action['runs']['steps'], (
-        'the wrapper carries only the composite steps, verbatim, so actionlint '
+    assert wrapper == {
+        'on': {'workflow_dispatch': {'inputs': inputs}},
+        'permissions': {},
+        'jobs': {'action': {'runs-on': 'ubuntu-latest',
+                            'steps': action['runs']['steps']}},
+    }, ('the wrapper carries only the composite steps, verbatim, so actionlint '
         'reads the action, not a retyped copy')
 
 
