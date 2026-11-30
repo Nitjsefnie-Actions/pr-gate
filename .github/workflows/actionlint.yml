@@ -196,9 +196,9 @@ jobs:
         # actionlint accepts workflows, not a composite action as a top-level
         # file. The generated workflow gives it one: the action's inputs
         # become workflow_dispatch inputs and its steps are copied verbatim,
-        # so actionlint checks the steps' expressions and shell blocks
-        # against the inputs they actually run with. This generated workflow
-        # is lint input only and is never executed.
+        # so actionlint checks only those steps' expressions and shell. No
+        # step calls the action: actionlint resolves `uses: ./` only in the
+        # project, not RUNNER_TEMP. Never run.
         run: |
           python - <<'PYTHON'
           import os
@@ -216,7 +216,7 @@ jobs:
               "permissions": {},
               "jobs": {"action": {
                   "runs-on": "ubuntu-latest",
-                  "steps": [{"uses": "./"}] + action["runs"]["steps"],
+                  "steps": action["runs"]["steps"],
               }},
           }
           target = Path(os.environ["RUNNER_TEMP"]) / "pr-gate-action-workflow.yml"

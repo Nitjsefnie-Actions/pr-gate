@@ -171,10 +171,8 @@ def test_the_generated_wrapper_mirrors_the_composite_action(tmp):
     assert wrapper['on'] == {'workflow_dispatch': {'inputs': inputs}}
     assert wrapper['permissions'] == {}
     assert wrapper['jobs']['action']['runs-on'] == 'ubuntu-latest'
-    steps = wrapper['jobs']['action']['steps']
-    assert steps[0] == {'uses': './'}
-    assert steps[1:] == action['runs']['steps'], (
-        'the wrapper carries the composite steps verbatim so actionlint '
+    assert wrapper['jobs']['action']['steps'] == action['runs']['steps'], (
+        'the wrapper carries only the composite steps, verbatim, so actionlint '
         'reads the action, not a retyped copy')
 
 
