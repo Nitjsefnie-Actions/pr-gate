@@ -1,16 +1,15 @@
 """CI executes the shipped suite and audits the reusable action itself.
 
-The audit.yml step tests execute the workflow's own run-block text under
+The zizmor step test executes the workflow's own run-block text under
 ``bash -e`` with fakes standing in only at the external boundary — the
-pip-audit executable (PyPI and the advisory database over the network) as a
-PATH stub, and sleep (time) as a BASH_ENV shell function, because a Git Bash
+zizmor executable (the GitHub API over the network) as a PATH stub, and
+sleep (time) as a BASH_ENV shell function, because a Git Bash
 PATH stub for sleep never intercepts and the real sleep would run the
 backoff. Fakes live only at that external boundary, per CONTRIBUTING;
 everything between them is the script text parsed out of the workflow,
 never retyped.
 """
 import configparser
-import fnmatch
 import json
 import os
 import re
@@ -78,10 +77,6 @@ def _manifest_entries(path):
         else:
             entries.append(stripped)
     return entries
-
-
-def _audit_steps():
-    return _workflow('audit.yml')['jobs']['pip-audit']['steps']
 
 
 def _named_run(steps, name):
@@ -198,68 +193,6 @@ def test_zizmor_pin_is_hash_pinned_and_dependabot_visible(tmp):
     for entry in entries:
         assert '==' in entry, f'not version-pinned: {entry}'
         assert '--hash=sha256:' in entry, f'not hash-pinned: {entry}'
-
-
-def test_audit_gate_answers_on_every_trigger_an_advisory_can_arrive_under(tmp):
-    del tmp
-    workflow = _workflow('audit.yml')
-    events = workflow['on']
-    assert set(events) == {'push', 'pull_request', 'schedule', 'workflow_dispatch'}
-    # Both event triggers are filtered to the root manifests the audit glob
-    # reads: a commit that changes no pin cannot change the answer, and the
-    # daily cron re-answers for every commit under the moving advisory data.
-    assert events['push'] == {'branches': ['main'], 'paths': ['requirements*.txt']}
-    assert events['pull_request'] == {'paths': ['requirements*.txt']}
-    assert events['schedule'] == [{'cron': '12 4 * * *'}]
-    assert workflow['concurrency'] == {
-        'group': "audit-${{ github.event_name == 'push' && github.sha || github.ref }}",
-        'cancel-in-progress': 'true'}
-
-
-def test_audit_installs_pip_audit_from_a_visible_unhashed_manifest(tmp):
-    del tmp
-    steps = _audit_steps()
-    installs = [step for step in steps if step.get('name') == 'Install pip-audit']
-    audits = [step for step in steps if step.get('name') == 'Audit dependencies']
-    assert len(installs) == 1 and len(audits) == 1
-    assert installs[0]['run'] == (
-        'python -m pip install --retries 8 --timeout 60 -r requirements-pip-audit.txt'), (
-        'pip-audit must install from the manifest Dependabot watches, not an '
-        'inline pin, with pip retrying transport failures')
-    assert [step.get('name') for step in steps].index('Install pip-audit') < (
-        [step.get('name') for step in steps].index('Audit dependencies')), (
-        'the audit step must resolve pip-audit from the PATH the install step populates')
-    assert not any('--upgrade pip' in step['run'] for step in steps if 'run' in step), (
-        'the unreviewed pip upgrade is an unaudited component')
-    manifest = ROOT / 'requirements-pip-audit.txt'
-    assert manifest.is_file(), 'missing requirements-pip-audit.txt'
-    ignore = (ROOT / '.gitignore').read_text(encoding='utf-8').splitlines()
-    assert '!requirements-pip-audit.txt' in ignore, (
-        'requirements-pip-audit.txt must be whitelisted in .gitignore')
-    entries = _manifest_entries(manifest)
-    assert entries, 'requirements-pip-audit.txt must carry at least one requirement'
-    for entry in entries:
-        assert '==' in entry, f'not version-pinned: {entry}'
-        assert '--hash' not in entry, (
-            'pip-audit is deliberately NOT hash-pinned: unlike the zizmor install, '
-            'its transitive tree is the subject this gate audits, and a hash pin '
-            f'would freeze that tree: {entry}')
-
-
-def test_audit_glob_covers_every_tracked_requirements_manifest(tmp):
-    del tmp
-    match = re.search(r'^manifests=\(([^)]*)\)$',
-                      _named_run(_audit_steps(), 'Audit dependencies'), re.MULTILINE)
-    assert match, 'the audit step must build its manifest list from a glob assignment'
-    patterns = match[1].split()
-    assert patterns
-    universe = subprocess.run(
-        ['git', 'ls-files', '--', '*requirements*.txt'],
-        cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
-    assert universe, 'the repository tracks no requirements*.txt manifest to audit'
-    for path in universe:
-        assert any(fnmatch.fnmatch(path, pattern) for pattern in patterns), (
-            f'{path} is a tracked manifest the audit glob would miss')
 
 
 def test_lint_manifest_is_hash_pinned_and_dependabot_visible(tmp):
@@ -447,10 +380,10 @@ def test_required_checks_run_unfiltered_on_every_pull_request_and_main_push(tmp)
         assert _workflow(f'{name}.yml')['concurrency'] == {
             'group': name + "-${{ github.event_name == 'push' && github.sha || github.ref }}",
             'cancel-in-progress': 'true'}, name
-    # Only the two unrequired workflows may path-filter a push trigger.
+    # Only the unrequired codeql workflow may path-filter a push trigger.
     filtered = {path.name for path in (ROOT / '.github/workflows').glob('*.yml')
                 if {'paths', 'paths-ignore'} & set(_workflow(path.name)['on'].get('push') or {})}
-    assert filtered == {'audit.yml', 'codeql.yml'}, filtered
+    assert filtered == {'codeql.yml'}, filtered
     # actionlint is unfiltered too, so the merge-marker check it hosts is
     # never path-gated.
     events = _workflow('actionlint.yml')['on']
@@ -862,11 +795,10 @@ def test_security_policy_and_workflow_inventory_are_shipped(tmp):
     assert '[SECURITY.md](SECURITY.md)' in (ROOT / 'README.md').read_text(encoding='utf-8')
 
 
-# Test doubles for the audit step's external boundary only. pip-audit stands
-# in for the PyPI/advisory-network side of the step (its whole observable
-# contract here is an argv line and an exit status plus output); the sleep
-# function stands in for time, so the attempt-scaled backoff is pinned
-# without waiting.
+# Test doubles for an audit step's external boundary only. The stub stands
+# in for the audited tool's network side (its whole observable contract here
+# is an argv line and an exit status plus output); the sleep function stands
+# in for time, so the attempt-scaled backoff is pinned without waiting.
 _PIP_AUDIT_STUB = r"""#!/usr/bin/env bash
 # Test double for the pip-audit executable: appends one line per call ("$*")
 # to $PIP_AUDIT_LOG and replays the call-th "exit|payload" line of
@@ -903,7 +835,7 @@ _SLEEP_FUNCTION = r"""sleep() {
 """
 
 
-def _run_audit_step(tmp, plan, manifests=(), tool='pip-audit', step=None):
+def _run_audit_step(tmp, plan, manifests, tool, step):
     staging = Path(tmp) / 'repo'
     staging.mkdir()
     for name in manifests:
@@ -920,8 +852,7 @@ def _run_audit_step(tmp, plan, manifests=(), tool='pip-audit', step=None):
     plan_path.write_text(''.join(f'{line}\n' for line in plan),
                          encoding='utf-8', newline='\n')
     script = Path(tmp) / 'audit-step.sh'
-    script.write_text(step or _named_run(_audit_steps(), 'Audit dependencies'),
-                      encoding='utf-8', newline='\n')
+    script.write_text(step, encoding='utf-8', newline='\n')
     environment = dict(os.environ)
     environment['PATH'] = os.pathsep.join((str(stubs), environment['PATH']))
     environment['BASH_ENV'] = str(bash_env)
@@ -949,121 +880,6 @@ def test_zizmor_reruns_only_its_audit_error(tmp):
         result, calls, sleeps = _run_audit_step(Path(tmp) / str(case), plan, (), 'zizmor', step)
         assert (result.returncode, len(calls), sleeps) == (
             int(plan[-1].split('|')[0]), len(plan), ['15', '30'][:len(plan) - 1]), result.stderr
-
-
-def _audited_manifests(calls):
-    audited = []
-    for call in calls:
-        argv = call.split()
-        requirements = [argv[index + 1] for index, token in enumerate(argv)
-                        if token == '--requirement']
-        assert len(requirements) == 1, calls
-        audited.append(requirements[0])
-    return audited
-
-
-def test_audit_step_runs_one_invocation_per_staged_manifest(tmp):
-    manifests = ('requirements-pip-audit.txt', 'requirements-test.txt',
-                 'requirements-zizmor.txt')
-    result, calls, sleeps = _run_audit_step(
-        tmp, ['0|No vulnerabilities found'] * len(manifests), manifests)
-    assert result.returncode == 0, (result.stdout, result.stderr)
-    assert len(calls) == len(manifests), calls
-    for call in calls:
-        argv = call.split()
-        assert argv[argv.index('--progress-spinner') + 1] == 'off'
-    assert sorted(_audited_manifests(calls)) == sorted(manifests), calls
-    assert 'No vulnerabilities found' in result.stdout
-    assert sleeps == []
-
-
-def test_audit_step_reports_findings_immediately_without_a_retry(tmp):
-    result, calls, sleeps = _run_audit_step(
-        tmp, ['1|Found 2 vulnerabilities'],
-        ('requirements-a-findings.txt', 'requirements-b-clean.txt'))
-    assert result.returncode == 1
-    assert 'Found 2 vulnerabilities' in result.stderr
-    # Glob order puts requirements-a-findings.txt first; a finding there must
-    # end the step before any later manifest is audited.
-    assert len(calls) == 1, calls
-    assert '--requirement requirements-a-findings.txt' in calls[0], calls
-    assert sleeps == []
-
-
-def test_audit_step_retries_a_reset_connection_then_succeeds(tmp):
-    failing = 'requirements-a-retry.txt'
-    clean = 'requirements-b-clean.txt'
-    result, calls, sleeps = _run_audit_step(
-        tmp, ['1|err Connection reset by peer', '0|No vulnerabilities found',
-              '0|No vulnerabilities found'],
-        (failing, clean))
-    assert result.returncode == 0
-    # The failed attempt's diagnostic reaches this stdout only if the step
-    # captured stderr into audit.out (`2>&1`) AND the retry arm printed the
-    # captured file back (`tail -n 5 audit.out`); removing either loses it.
-    assert 'Connection reset by peer' in result.stdout, result.stdout
-    # The retry re-runs ONLY the failing manifest, in place: the clean
-    # manifest is audited once, after the failing manifest resolves.
-    assert _audited_manifests(calls) == [failing, failing, clean], calls
-    assert sleeps == ['15'], sleeps
-
-
-def test_audit_step_retries_a_503_service_unavailable(tmp):
-    result, calls, sleeps = _run_audit_step(
-        tmp, ['1|503 Service Unavailable', '0|No vulnerabilities found'],
-        ('requirements-test.txt',))
-    assert result.returncode == 0
-    assert _audited_manifests(calls) == ['requirements-test.txt'] * 2, calls
-    assert sleeps == ['15'], sleeps
-
-
-def test_audit_step_retries_a_429_too_many_requests(tmp):
-    result, calls, sleeps = _run_audit_step(
-        tmp, ['1|429 Too Many Requests', '0|No vulnerabilities found'],
-        ('requirements-test.txt',))
-    assert result.returncode == 0
-    assert _audited_manifests(calls) == ['requirements-test.txt'] * 2, calls
-    assert sleeps == ['15'], sleeps
-
-
-def test_audit_step_retries_a_pip_audit_service_error(tmp):
-    result, calls, sleeps = _run_audit_step(
-        tmp, ['1|pip_audit._service.interface.ServiceError: '
-              'the vulnerability service is unavailable',
-              '0|No vulnerabilities found'],
-        ('requirements-test.txt',))
-    assert result.returncode == 0
-    assert _audited_manifests(calls) == ['requirements-test.txt'] * 2, calls
-    assert sleeps == ['15'], sleeps
-
-
-def test_audit_step_exits_immediately_on_a_non_retryable_4xx(tmp):
-    result, calls, sleeps = _run_audit_step(
-        tmp, ['1|404 Client Error: Not Found for url: '
-              'https://pypi.org/simple/pip-audit/'],
-        ('requirements-test.txt',))
-    assert result.returncode == 1
-    assert 'non-retryable 4xx' in result.stderr
-    assert _audited_manifests(calls) == ['requirements-test.txt'], calls
-    assert sleeps == []
-
-
-def test_audit_step_exhausts_three_attempts_on_a_transport_failure(tmp):
-    manifest = 'requirements-test.txt'
-    result, calls, sleeps = _run_audit_step(
-        tmp, ['1|Connection reset by peer'] * 3, (manifest,))
-    assert result.returncode == 1
-    assert 'exhausted 3 attempts' in result.stderr
-    assert manifest in result.stderr, result.stderr
-    assert _audited_manifests(calls) == [manifest] * 3, calls
-    assert sleeps == ['15', '30', '45'], sleeps
-
-
-def test_audit_step_fails_loud_when_the_glob_matches_no_manifest(tmp):
-    result, calls, sleeps = _run_audit_step(tmp, [])
-    assert result.returncode != 0
-    assert 'requirements' in result.stderr and 'nothing to audit' in result.stderr
-    assert calls == [] and sleeps == []
 
 
 # The corpus's rehearsal rule, run-workflow-step-scripts-dont-read-them: the
