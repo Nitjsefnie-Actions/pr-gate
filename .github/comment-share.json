@@ -31,17 +31,9 @@
     475,
     2522
   ],
-  ".github/workflows/types.yml": [
-    1307,
-    2963
-  ],
   "scripts/ci/pr_body_closing.py": [
     1499,
     2033
-  ],
-  "scripts/ci/type_ratchet.py": [
-    1279,
-    4191
   ],
   "tests/_parser_guard.py": [
     665,
