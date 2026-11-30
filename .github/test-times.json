@@ -152,7 +152,8 @@
         0.01
       ],
       "tests/test_pr_transport.py": [
-        1.23
+        1.23,
+        2.26
       ],
       "tests/test_ratchet_push.py": [
         47.33,
