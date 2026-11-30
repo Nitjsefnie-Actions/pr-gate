@@ -1,100 +1,26 @@
 name: types
-
-# The static type checker over the tree's Python. No other check answers
-# "what types does this code actually have"; this code parses untrusted
-# pull-request text and writes with a write token, so a typing defect is an
-# admission-gate defect.
-#
-# pyright runs in basic mode over exactly the tracked Python
-# (pyrightconfig.json: scripts/ci, tests), version-pinned
-# in requirements-lint.txt. It resolves `import yaml` in tests/ through
-# the test dependencies installed below.
-#
-# The gate is the RATCHET, not pyright's exit code: the tree starts from
-# a measured backlog (pyright-baseline.json, seeded from a real run),
-# and the ratchet fails only when the count RISES, so the backlog does
-# not block adoption and a new type error cannot land unreviewed. Lower
-# the baseline freely; raise it only in the same commit as the fix that
-# justifies the new number.
-
 on:
-  push:
-    # Default branch only: a pull-request head already gets one run from
-    # the `pull_request` event below, and an unfiltered `push` schedules
-    # the same commit a second time under a different ref, which the
-    # `concurrency` group cannot collapse.
-    branches: [main]
   pull_request:
+  push:
+    branches: [main, master]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: types-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
-
 jobs:
   types:
-    # One job: `types` is a required status context, so splitting it would strand merges.
     runs-on: ubuntu-latest
     timeout-minutes: 10
-
+    environment: ${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch && format('{0}-push', github.event.repository.default_branch) || '' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
+        uses: Nitjsefnie-Actions/type-ratchet@b3dc898e6eb7b4ffafb1a8e1fcbd148443d17988 # v1.0.0
         with:
-          python-version: "3.15"
-
-      - name: Install lint toolchain
-        run: >-
-          python -m pip install --require-hashes --only-binary=:all:
-          --retries 8 --timeout 60 -r requirements-lint.txt
-
-      - name: Install test dependencies
-        # PyYAML, so pyright resolves `import yaml` in tests/.
-        run: >-
-          python -m pip install --require-hashes --only-binary=:all:
-          --retries 8 --timeout 60 -r requirements-test.txt
-
-      - name: pyright
-        # The ratchet, not this step's exit, is the gate: with the seeded
-        # backlog standing, pyright exits 1 on every run, and its exit
-        # code may not pre-empt the recorded-count comparison. A crash
-        # that destroys the report still fails the job — the gate step
-        # cannot read a report that was never written.
-        continue-on-error: true
-        run: pyright --outputjson > "$RUNNER_TEMP/pyright-report.json"
-
-      - name: Type-error ratchet
-        run: python scripts/ci/type_ratchet.py "$RUNNER_TEMP/pyright-report.json"
-      - name: Stage the ratchet data
-        id: ratchet
-        if: github.event_name == 'push'
-        env:
-          PR_GATE_MEASURED_HEAD: ${{ github.sha }}
-        run: |
-          if python scripts/ci/type_ratchet.py --tighten "$RUNNER_TEMP/pyright-report.json"; then
-            mkdir -p "$RUNNER_TEMP/ratchet-data"
-            cp pyright-baseline.json "$RUNNER_TEMP/ratchet-data/pyright-baseline.json"
-            printf '%s\n' "$PR_GATE_MEASURED_HEAD" > "$RUNNER_TEMP/ratchet-data/base.txt"
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            status=$?
-            if [ "$status" -ne 3 ]; then
-              exit "$status"
-            fi
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Upload the ratchet data
-        if: github.event_name == 'push' && steps.ratchet.outputs.changed == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ratchet-push
-          path: ${{ runner.temp }}/ratchet-data
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
+          project: ''
+          push-key: ${{ secrets.MASTER_PUSH_DEPLOY_KEY }}

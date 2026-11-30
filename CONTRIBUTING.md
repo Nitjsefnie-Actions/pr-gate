@@ -31,12 +31,19 @@ python -m pytest -n auto tests/
 python -m ruff check --select E9,F63,F7,F82 .
 git ls-files "*.py" | xargs python -m pycodestyle
 git ls-files "*.py" | xargs pylint --rcfile=.pylintrc
-pyright --outputjson > /tmp/pyright-report.json
-python scripts/ci/type_ratchet.py /tmp/pyright-report.json
+dir="$(mktemp -d)"
+curl -fsSL --max-time 60 -o "$dir/type_ratchet.py" \
+  "https://raw.githubusercontent.com/Nitjsefnie-Actions/type-ratchet/<sha>/type_ratchet.py"
+pyright --outputjson > "$dir/pyright-report.json"
+python3 "$dir/type_ratchet.py" "$dir/pyright-report.json"
 actionlint -color .github/workflows/*.yml
 zizmor --no-progress action.yml .github/workflows/
 git diff --check
 ```
+
+`<sha>` is the commit `.github/workflows/types.yml` pins (the 40-character SHA
+after `type-ratchet@`); the type-ratchet README's Local use section documents
+the script's command line.
 
 pytest runs every `tests/test_*.py` module; `tests/conftest.py` gives each test
 its private `tmp` directory and fails the run on a module that collects no test
