@@ -16,8 +16,8 @@
     2659
   ],
   ".github/workflows/lint.yml": [
-    1467,
-    2285
+    1464,
+    2354
   ],
   ".github/workflows/pr-gate.yml": [
     427,
@@ -36,8 +36,8 @@
     2522
   ],
   ".github/workflows/types.yml": [
-    1330,
-    2974
+    1307,
+    2963
   ],
   "scripts/ci/pr_body_closing.py": [
     1499,
