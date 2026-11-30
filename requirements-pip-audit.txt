@@ -1,10 +1,11 @@
-# The dependency-advisory gate, pip-audit, installed by
-# .github/workflows/audit.yml — which then audits this file's tree along with
-# the rest of the manifests.
+# The dependency-advisory gate, pip-audit, installed by the
+# Nitjsefnie-Actions/dependency-audit action that .github/workflows/audit.yml
+# runs — which then audits this file's tree along with the rest of the
+# manifests.
 #
 # Why a manifest file when the install is one step in a workflow: Dependabot's
 # pip ecosystem (directory /) reads manifest files, never the pins inside a
-# workflow `run:` block, so an inline `pip-audit==X` in audit.yml could only
+# workflow `run:` block, so an inline `pip-audit==X` in a workflow could only
 # go stale unnoticed. Here the pin joins the manifests the weekly Dependabot
 # pass already watches.
 #
