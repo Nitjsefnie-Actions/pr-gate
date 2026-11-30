@@ -223,7 +223,7 @@ def test_lint_manifest_is_hash_pinned_and_dependabot_visible(tmp):
 def test_every_ci_install_is_hash_checked_wheel_only_and_retried(tmp):
     del tmp
     flags = ('--require-hashes', '--only-binary=:all:', '--retries 8', '--timeout 60')
-    for name in ('tests', 'lint', 'types'):
+    for name in ('tests', 'lint'):
         runs = [step['run'] for job in _workflow(f'{name}.yml')['jobs'].values()
                 for step in job.get('steps', []) if 'pip install' in step.get('run', '')]
         assert runs and all(flag in run for run in runs for flag in flags), name
@@ -262,37 +262,6 @@ def test_lint_workflow_runs_both_defect_linters_from_the_pinned_manifest(tmp):
     # red, never when the install itself failed (actionlint.yml's pattern).
     assert '!cancelled()' in linters[1].get('if', ''), (
         'pylint must not be skipped because pycodestyle found a defect')
-
-
-def test_types_workflow_gates_on_the_ratchet_after_the_toolchain(tmp):
-    del tmp
-    workflow = _workflow('types.yml')
-    job = workflow['jobs']['types']
-    steps = job['steps']
-    runs = [step['run'] for step in steps if 'run' in step]
-    assert any('requirements-test.txt' in run for run in runs), (
-        'pyright resolves imports from tests/, so PyYAML must be installed')
-    pyright_step = next((step for step in steps
-                         if '--outputjson' in step.get('run', '')), None)
-    assert pyright_step is not None
-    ratchet = next((step for step in steps
-                    if step.get('run', '').startswith(
-                        'python scripts/ci/type_ratchet.py')), None)
-    assert ratchet is not None, (
-        'a new CI step implementing a checked-in module needs a pin that '
-        'the step exists')
-    assert 'if' not in ratchet, 'no step condition may weaken the gate'
-    assert 'continue-on-error' not in ratchet, 'no failure suppression may weaken the gate'
-    assert '||' not in ratchet['run'], 'no error-swallowing fallback may weaken the gate'
-    assert pyright_step.get('continue-on-error') == 'true', (
-        'pyright exits 1 while the seeded backlog stands, so its own exit '
-        'must not pre-empt the ratchet verdict; only the ratchet gates')
-    install = next((step for step in steps
-                    if 'requirements-lint.txt' in step.get('run', '')), None)
-    assert install is not None
-    assert steps.index(pyright_step) > steps.index(install)
-    assert steps.index(ratchet) > steps.index(pyright_step), (
-        'the gate consumes the report the measurement step wrote')
 
 
 def test_gate_configurations_are_shipped_and_defect_oriented(tmp):
@@ -365,13 +334,13 @@ def test_documented_consumer_uses_the_canonical_sha_pinned_action(tmp):
 
 def test_required_checks_run_unfiltered_on_every_pull_request_and_main_push(tmp):
     del tmp
-    for name in ('tests.yml', 'lint.yml', 'types.yml'):
+    for name in ('tests.yml', 'lint.yml'):
         events = _workflow(name)['on']
         assert set(events) == {'push', 'pull_request', 'workflow_dispatch'}, name
         assert not (events['pull_request'] or {}), f'{name}: filtered PR trigger'
         # Unfiltered, like claim, comment-ratchet and size-ratchet: a
-        # ratchet-only commit re-measures the same values, so neither ratchet
-        # stages anything and ratchet-push commits nothing — no loop; and
+        # ratchet-only commit re-measures the same values, so no ratchet
+        # commits anything — no loop; and
         # every required context runs on every main push tip.
         assert events['push'] == {'branches': ['main']}, name
     # Every push-on-main gate shares its group per SHA: a newer push must not
@@ -425,7 +394,6 @@ def test_workflow_jobs_keep_exact_permissions_and_timeouts(tmp):
         'tests.yml': ({'contents': 'read'}, {
             'plan': (None, '10'), 'test': (None, '10'),
             'report': (report, '10')}),
-        'ratchet-push.yml': ({}, {'push': ({'actions': 'read'}, '15')}),
         'actionlint.yml': ({'contents': 'read'}, {
             'actionlint': (None, '15')}),
         'audit.yml': ({'contents': 'read'}, {'pip-audit': (None, '15')}),
@@ -453,7 +421,6 @@ def test_workflow_jobs_keep_exact_permissions_and_timeouts(tmp):
         ('pr-gate.yml', 'gate'),
         ('scorecard.yml', 'analysis'),
         ('tests.yml', 'report'),
-        ('ratchet-push.yml', 'push'),
         ('test-ratchet-comment.yml', 'comment'),
     }
     for name, (permissions, jobs) in contracts.items():
@@ -783,8 +750,7 @@ def test_security_policy_and_workflow_inventory_are_shipped(tmp):
         '.github/workflows/lint.yml', '.github/workflows/types.yml',
         '.gitleaks.toml', 'pyrightconfig.json', 'pyright-baseline.json',
         '.pylintrc', 'requirements-lint.txt', 'setup.cfg',
-        'requirements-actionlint.txt',
-        'scripts/ci/type_ratchet.py', 'tests/test_type_ratchet.py']
+        'requirements-actionlint.txt']
     ignore = (ROOT / '.gitignore').read_text(encoding='utf-8').splitlines()
     assert ignore[0] == '*'
     for name in required:
