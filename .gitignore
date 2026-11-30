@@ -55,7 +55,6 @@ scripts/ci/*
 !scripts/ci/pr_policy.py
 !scripts/ci/pr_gate.py
 !scripts/ci/type_ratchet.py
-!scripts/ci/release_dispatch.py
 !tests/
 tests/*
 !tests/_util.py
@@ -87,7 +86,6 @@ tests/*
 !tests/test_workflows.py
 !tests/test_ci_secrets.py
 !tests/test_type_ratchet.py
-!tests/test_release_dispatch.py
 !.github/workflows/ratchet-push.yml
 !.github/workflows/size-baseline.yml
 !tests/test_ratchet_push.py
