@@ -252,7 +252,8 @@
         7.53,
         5.39,
         9.44,
-        11.89
+        11.89,
+        16.17
       ],
       "tests/test_ci_secrets.py": [
         1.54,
@@ -408,14 +409,16 @@
         7.03,
         8.9,
         12.38,
-        5.07
+        5.07,
+        2.83
       ]
     },
     "windows-latest / Python 3.15": {
       "tests/test_action.py": [
         10.66,
         13.61,
-        21.02
+        21.02,
+        27.1
       ],
       "tests/test_ci_secrets.py": [
         5.89,
@@ -429,7 +432,8 @@
       "tests/test_pr_attribution.py": [
         5.63,
         7.12,
-        4.01
+        4.01,
+        9.84
       ],
       "tests/test_pr_body.py": [
         0.14
