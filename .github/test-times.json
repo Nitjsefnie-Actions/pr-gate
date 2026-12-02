@@ -146,7 +146,8 @@
       ],
       "tests/test_workflows.py": [
         2.09,
-        3.49
+        3.49,
+        0.87
       ]
     },
     "ubuntu-latest / Python 3.14": {
