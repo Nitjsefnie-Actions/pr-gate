@@ -133,11 +133,11 @@ jobs:
       - name: Check the README pin matches pr-gate.yml
         # Dependabot's github-actions ecosystem reads workflow files and action
         # metadata, never markdown, so it bumps .github/workflows/pr-gate.yml
-        # alone and nothing moves README.md's pin. This step is the mechanism
-        # that keeps the two synchronized: a workflow-only bump goes red here
-        # until the README pin is moved to the same release SHA under the same
-        # version comment. The pin-sync test in tests/test_workflows.py holds
-        # the workflow to this step's branches.
+        # alone and nothing moves README.md's pin. This step keeps the two
+        # equal: a workflow-only bump goes red until the README pin moves to
+        # the same SHA and version comment. readme-pin is no stand-in: it
+        # takes either of the two newest releases, not the consumed pin.
+        # tests/test_workflows.py holds its branches.
         run: |
           # Exactly one pin line per file: a second 'uses:' line would make
           # the comparison below read whichever grep happens to list first.
