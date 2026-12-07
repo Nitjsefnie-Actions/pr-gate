@@ -71,7 +71,8 @@
       ],
       "tests/test_workflows.py": [
         3.04,
-        1.99
+        1.99,
+        0.74
       ]
     },
     "macos-latest / Python 3.15": {
