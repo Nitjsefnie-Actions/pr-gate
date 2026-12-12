@@ -127,10 +127,16 @@ before each comment write and aborts when it was closed or merged meanwhile.
 Assignment changes alone do not trigger the workflow: edit or push to the PR to
 request another check.
 
-For connection failures, HTTP 429 and HTTP 5xx, the gate retries after one
-second and then two seconds. Other HTTP errors are final. Before retrying
-a comment write, the gate checks for its marker again. If the earlier write
-already delivered the intended text, the gate leaves that comment alone.
+For connection failures, calls unanswered after a minute and HTTP 5xx, the
+gate retries up to twice, after one second and then two seconds. It retries a
+rate limit (HTTP 429, or a 403 GitHub marks as one) after the wait that
+`retry-after` or `x-ratelimit-reset` asks for, or after a minute when GitHub
+names none. One run spends at most two minutes on failed calls, waits and
+retries before it stops retrying: a longer wait fails the run at once, with the
+wait in its error. Other HTTP errors are final.
+Before retrying a comment write, the gate checks for its marker again. If the
+earlier write already delivered the intended text, the gate leaves that
+comment alone.
 
 Commit attribution is an opt-in admission rule. When enabled, the gate checks
 every commit when the PR carries at most 250; a PR with more commits is refused
@@ -162,9 +168,10 @@ cannot verify it.
 The email lookup searches GitHub's public commit index; an email used only in
 private repositories remains unresolvable, so a human coauthor trailer using
 it is refused. GitHub's collaborator-permission endpoint returns 403 when the
-action token cannot view that account's permission. The gate treats 403 and
-404 as no push access, so the push-access exemption is available only when the
-consumer's token can read collaborator permissions. The example token is
+action token cannot view that account's permission. The gate treats 404,
+and a 403 that is not a rate limit, as no push access, so the push-access
+exemption is available only when the consumer's token can read collaborator
+permissions. The example token is
 read-only for repository contents and issues (with pull-request write access
 for the gate's comment), so this exemption may fail closed for
 maintainers unless the consumer grants the needed access. With the input off,

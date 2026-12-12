@@ -10,7 +10,7 @@ from pathlib import Path
 
 if __package__:
     # pylint: disable-next=relative-beyond-top-level
-    from .pr_transport import Response, exchange, retry
+    from .pr_transport import Response, Retry, exchange
     # pylint: disable-next=relative-beyond-top-level
     from .pr_policy import base_template
     # pylint: disable-next=relative-beyond-top-level
@@ -25,7 +25,7 @@ if __package__:
         referenced_issues, retains_instruction_comment,
     )
 else:
-    from pr_transport import Response, exchange, retry
+    from pr_transport import Response, Retry, exchange
     from pr_policy import base_template
     from pr_content import bug_issue_errors, section_content
     from pr_attribution import AttributionError
@@ -54,6 +54,7 @@ class GhApi:
 
     def __init__(self):
         self.gh = shutil.which('gh')
+        self.retry = Retry()
 
     def request(self, method: str, endpoint: str,
                 payload: dict | None = None) -> Response:
@@ -79,8 +80,9 @@ class GhApi:
                 arguments.extend(('--input', str(path)))
             # Comment writes need fresh PR state before each retry.
             if method == 'GET' or endpoint == 'markdown':
-                return retry(lambda _: exchange(arguments))
-            return exchange(arguments)
+                return self.retry(
+                    lambda _: exchange(arguments, self.retry.call_timeout()))
+            return exchange(arguments, self.retry.call_timeout())
 
     def paginate(self, endpoint: str) -> Response:
         items = []
@@ -291,7 +293,7 @@ def _write_comment(api, repo, pr, comment, body):
         return api.request('PATCH', endpoint, {'body': body})
 
     try:
-        response = retry(send)
+        response = api.retry(send)
     except RuntimeError as error:
         raise _GateError(str(error)) from error
     if not 200 <= response.status < 300:

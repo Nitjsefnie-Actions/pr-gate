@@ -21,6 +21,7 @@ from _prgate_message import (  # noqa: E402
 )
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts.ci.pr_transport import Retry  # noqa: E402
 
 
 PR_BODY = _util.load(
@@ -397,6 +398,7 @@ class FakeApi:
                  fail=(), paginate_error=None, commits=(),
                  permissions=None, users=None, commit_search=None):
         self.pull = pull
+        self.retry = Retry()
         self.issues = issues or {}
         self.comments = list(comments)
         self.next_comment_id = max(
