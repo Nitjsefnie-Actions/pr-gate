@@ -114,13 +114,15 @@
       "tests/test_pr_bug_whitespace.py": [
         5.66,
         4.13,
-        8.55
+        8.55,
+        2.94
       ],
       "tests/test_pr_commits.py": [
         9.61,
         6.79,
         12.12,
-        16.64
+        16.64,
+        5.0
       ],
       "tests/test_pr_content.py": [
         0.05
