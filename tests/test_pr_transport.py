@@ -153,7 +153,7 @@ def test_nested_retries_share_one_window(api, seconds, fails):
     with (mock.patch('subprocess.run', side_effect=run), pytest.raises(RuntimeError),
           mock.patch('time.monotonic', side_effect=lambda: clock[0]),
           mock.patch('time.sleep', side_effect=lambda wait: clock.append(clock.pop() + wait))):
-        gate._write_comment(api, 'o/r', '7', None, 'text')
+        gate._write_comment(api, 'o/r', '7', [], 'text')
     assert clock[0] - 1000 <= 130
 
 
@@ -175,7 +175,7 @@ def test_window_counts_only_retrying_and_covers_writes(api):
         with pytest.raises(RuntimeError, match='reset'):
             api.request('GET', 'x')
         with pytest.raises(RuntimeError, match='reset'):
-            gate._write_comment(api, 'o/r', '7', None, 'text')
+            gate._write_comment(api, 'o/r', '7', [], 'text')
     assert not replies
 
 
@@ -192,7 +192,7 @@ def test_calls_after_a_long_wait_get_time_to_finish(api):
     with (mock.patch('subprocess.run', side_effect=run),
           mock.patch('time.monotonic', side_effect=lambda: clock[0]),
           mock.patch('time.sleep', side_effect=lambda wait: clock.append(clock.pop() + wait))):
-        gate._write_comment(api, 'o/r', '7', None, 'text')
+        gate._write_comment(api, 'o/r', '7', [], 'text')
     assert limits == [60, 60, 10, 10, 10]
 
 
@@ -218,7 +218,7 @@ def test_lost_comment_reply(api, outcome, existing):
     replies = [reply(200, {'state': 'open'}), reply('connection reset by peer'), reply(200, saved),
                reply(200, {'state': 'closed' if closed else 'open'}), reply(201)]
     with mock.patch('subprocess.run', side_effect=replies) as run, mock.patch('time.sleep') as wait:
-        args = api, 'o/r', '7', initial, comment['body']
+        args = api, 'o/r', '7', [initial] if initial else [], comment['body']
         if closed:
             pytest.raises(RuntimeError, gate._write_comment, *args).match('state changed')
         else:
@@ -231,6 +231,23 @@ def test_lost_comment_reply(api, outcome, existing):
     assert calls == [read, write, ['GET', 'repos/o/r/issues/7/comments']] + (
         [] if outcome == 'landed' else [read] if closed else [read, retry])
     wait.assert_called_once_with(1)
+
+
+@pytest.mark.parametrize('answer, refused', [
+    (subprocess.CompletedProcess([], 0, b'HTTP/2 204 No Content\nServer: x\n\n', b''), False),
+    (reply(404, {'message': 'no'}), False), (reply(403, {'message': 'no'}), True)])
+def test_lost_delete_reply(api, capsys, answer, refused):
+    assert (gate := _gate_module()) is not None
+    opened, gone = reply(200, {'state': 'open'}), reply('connection reset')
+    replies = [opened, reply(200), opened, gone, opened, answer]
+    comments = [_gate_comment(), dict(_gate_comment(), id=8)]
+    with mock.patch('subprocess.run', side_effect=replies) as run, mock.patch('time.sleep'):
+        gate._write_comment(api, 'o/r', '7', comments, 'text')
+    assert capsys.readouterr().err == refused * (
+        'pr gate: could not delete a duplicate gate comment: '
+        'GitHub returned 403 for repos/o/r/issues/comments/8: no\n')
+    assert run.call_args.args[0][4:6] == ['DELETE', 'repos/o/r/issues/comments/8']
+    assert run.call_count == 6
 
 
 def _request_in_c_locale(tmp, payload, checks):

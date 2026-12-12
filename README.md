@@ -114,18 +114,19 @@ assignment requirement. At most 20 distinct references are checked, sharing one
 lookup cache between assignment and bug-title validation. Larger sets receive
 a corrective comment.
 
-The gate maintains one bot-owned marker comment. Any failing check (layout,
-content, claim, commit attribution or commit subject, including more than
-twenty references or no checked reference at all) writes the reasons into that
-comment and fails the gate's own check; the PR stays open. Require the gate's
-job check in a ruleset to hold the merge until every check passes. Every edit
-of or push to a non-draft PR by a human author re-runs the gate, and once all
-conditions pass it rewrites its comment to say so and its check passes. A
-closed or merged PR is left alone: its author reopens it, or opens a fresh PR
-from the same branch when GitHub refuses that reopen. The gate re-reads the PR
-before each comment write and aborts when it was closed or merged meanwhile.
-Assignment changes alone do not trigger the workflow: edit or push to the PR to
-request another check.
+The gate maintains one bot-owned marker comment and deletes any duplicate of it
+when it next writes; a delete that fails is reported on stderr and leaves the
+result unchanged. Any failing check (layout, content, claim, commit attribution
+or commit subject, including more than twenty references or no checked
+reference at all) writes the reasons into that comment and fails the gate's own
+check; the PR stays open. Require the gate's job check in a ruleset to hold the
+merge until every check passes. Every edit of or push to a non-draft PR by a
+human author re-runs the gate, and once all conditions pass it rewrites its
+comment to say so and its check passes. A closed or merged PR is left alone:
+its author reopens it, or opens a fresh PR from the same branch when GitHub
+refuses that reopen. The gate re-reads the PR before each comment write and
+aborts when it was closed or merged meanwhile. Assignment changes alone do not
+trigger the workflow: edit or push to the PR to request another check.
 
 For connection failures, calls unanswered after a minute and HTTP 5xx, the
 gate retries up to twice, after one second and then two seconds. It retries a

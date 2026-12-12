@@ -468,6 +468,9 @@ class FakeApi:
                     comment['body'] = payload['body']
                     return _Response(200, comment)
             raise AssertionError(f'comment {comment_id} does not exist')
+        if match and method == 'DELETE':
+            self.comments = [item for item in self.comments if item['id'] != int(match.group(1))]
+            return _Response(204, None)
         match = re.fullmatch(
             r'repos/owner/repo/issues/([0-9]+)', endpoint)
         if match and method == 'GET':
