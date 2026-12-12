@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: Nitjsefnie-Actions/pr-gate@6a010a2f189408577577393de31ab46f9654483a # v4.1.0
+      - uses: Nitjsefnie-Actions/pr-gate@62ebae4e00f19725610c4ea0120dc9712e89b600 # v4.1.1
         with:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
