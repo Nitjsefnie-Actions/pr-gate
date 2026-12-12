@@ -17,7 +17,7 @@ from _prgate import (  # noqa: E402
 )
 
 
-def test_parser_rejects_a_self_closing_content_element(tmp):
+def test_parser_rejects_a_self_closing_content_element():
     """A non-void element written self-closing is refused as one.
 
     The closing tag is what makes this fixture bite: were the refusal
@@ -25,7 +25,6 @@ def test_parser_rejects_a_self_closing_content_element(tmp):
     unfinished element, so the test would stay green over a parser that
     had stopped reading the shape under test.
     """
-    del tmp
     try:
         PR_BODY.parse_rendered('<div/></div>', 'owner/repo')
     except ValueError as error:
@@ -35,7 +34,7 @@ def test_parser_rejects_a_self_closing_content_element(tmp):
         raise AssertionError('a self-closing content element was accepted')
 
 
-def test_parser_rejects_an_end_tag_that_closes_nothing(tmp):
+def test_parser_rejects_an_end_tag_that_closes_nothing():
     """An end tag arriving with nothing open is refused, as a ValueError.
 
     The type is the point as much as the refusal: pr_gate converts a
@@ -43,7 +42,6 @@ def test_parser_rejects_an_end_tag_that_closes_nothing(tmp):
     off an empty stack has to raise the same exception the tag-mismatch
     half raises rather than an IndexError the gate never converts.
     """
-    del tmp
     try:
         PR_BODY.parse_rendered('</p>', 'owner/repo')
     except ValueError as error:
@@ -53,7 +51,7 @@ def test_parser_rejects_an_end_tag_that_closes_nothing(tmp):
         raise AssertionError('an end tag closing nothing was accepted')
 
 
-def test_parser_records_no_text_for_an_image_without_alt(tmp):
+def test_parser_records_no_text_for_an_image_without_alt():
     """An image carrying no alt contributes no text of its own.
 
     The section then holds only the line break the rendering puts
@@ -61,20 +59,18 @@ def test_parser_records_no_text_for_an_image_without_alt(tmp):
     image stands for, so any spelling the parser reached for in place
     of a missing alt would read here as section text.
     """
-    del tmp
     rendered = _html_body(
         ('Changes', '<p dir="auto"><img src="diagram.png"></p>'))
     section, = PR_BODY.parse_rendered(rendered, 'owner/repo').sections
     assert section.text == '\n\ufffc', repr(section.text)
 
 
-def test_parser_records_an_image_alt_text_as_section_content(tmp):
+def test_parser_records_an_image_alt_text_as_section_content():
     """An image's alt text is the text its section records.
 
     The object replacement marker needs a source, so the alt text is
     all such an image gives the section.
     """
-    del tmp
     with_alt = (
         '<p dir="auto"><a target="_blank" rel="noopener noreferrer" '
         'href=""><img src="" alt="migration diagram" '
@@ -84,9 +80,8 @@ def test_parser_records_an_image_alt_text_as_section_content(tmp):
     assert 'migration diagram' in sections[2].text
 
 
-def test_layout_reads_an_image_alt_text_as_a_heading_name(tmp):
+def test_layout_reads_an_image_alt_text_as_a_heading_name():
     """An image in a heading names the section that heading opens."""
-    del tmp
     rendered = _html_body(
         ('Summary', _text_html('One sentence.')),
         ('Related Issues and Pull Requests', f'Fixes {_issue_html(101)}'),

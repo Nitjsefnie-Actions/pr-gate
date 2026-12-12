@@ -344,8 +344,7 @@ if endpoint.startswith('users/') and method == 'GET':
     user = next((value for key, value in fixtures.get('users', {}).items()
                  if key.casefold() == login.casefold()), None)
     finish(200, user) if user is not None else finish(404, None)
-permission = re.fullmatch(
-    r'repos/owner/repo/collaborators/([^/]+)/permission', endpoint)
+permission = re.fullmatch(r'repos/owner/repo/collaborators/([^/]+)/permission', endpoint)
 if permission and method == 'GET':
     login = unquote(permission.group(1))
     payload = next((value for key, value in fixtures.get('permissions', {}).items()
@@ -373,8 +372,7 @@ if issue and method == 'GET':
     finish(200, value) if value is not None else finish(404, None)
 if endpoint == 'repos/owner/repo/issues/99/comments' and method == 'POST':
     finish(201, {'id': 100, **payload})
-comment = re.fullmatch(
-    r'repos/owner/repo/issues/comments/([0-9]+)', endpoint)
+comment = re.fullmatch(r'repos/owner/repo/issues/comments/([0-9]+)', endpoint)
 if comment and method == 'PATCH':
     finish(200, {'id': int(comment.group(1)), **payload})
 unsupported()
@@ -440,8 +438,7 @@ class FakeApi:
             user = next((value for key, value in self.users.items()
                          if key.casefold() == login.casefold()), None)
             return _Response(200, user) if user is not None else _Response(404, None)
-        permission = re.fullmatch(
-            r'repos/owner/repo/collaborators/([^/]+)/permission', endpoint)
+        permission = re.fullmatch(r'repos/owner/repo/collaborators/([^/]+)/permission', endpoint)
         if permission and method == 'GET':
             login = unquote(permission.group(1))
             result = next((value for key, value in self.permissions.items()
@@ -459,8 +456,7 @@ class FakeApi:
             self.next_comment_id += 1
             self.comments.append(comment)
             return _Response(201, comment)
-        match = re.fullmatch(
-            r'repos/owner/repo/issues/comments/([0-9]+)', endpoint)
+        match = re.fullmatch(r'repos/owner/repo/issues/comments/([0-9]+)', endpoint)
         if match and method == 'PATCH':
             comment_id = int(match.group(1))
             for comment in self.comments:
@@ -471,8 +467,7 @@ class FakeApi:
         if match and method == 'DELETE':
             self.comments = [item for item in self.comments if item['id'] != int(match.group(1))]
             return _Response(204, None)
-        match = re.fullmatch(
-            r'repos/owner/repo/issues/([0-9]+)', endpoint)
+        match = re.fullmatch(r'repos/owner/repo/issues/([0-9]+)', endpoint)
         if match and method == 'GET':
             issue = self.issues.get(match.group(1))
             return _Response(200, issue) if issue is not None else _Response(

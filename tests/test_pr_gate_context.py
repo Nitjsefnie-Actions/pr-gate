@@ -32,8 +32,7 @@ class RepositoryApi(FakeApi):
         return super().paginate(self._endpoint(endpoint))
 
 
-def test_markdown_context_follows_each_actual_repository(tmp):
-    del tmp
+def test_markdown_context_follows_each_actual_repository():
     template = (ROOT / '.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
     for repository in ('Nitjsefnie/Overflow', 'another-owner/another-repository'):
         api = RepositoryApi(repository)
