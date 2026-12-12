@@ -1,5 +1,6 @@
 """Run GitHub CLI requests and retry temporary transport or service failures."""
 import json
+import math
 import re
 import subprocess
 import time
@@ -19,39 +20,85 @@ _CONNECTION = re.compile(
     re.I | re.M)
 
 
+# Seconds; together they fit the five-minute job in README.md.
+RETRY_WINDOW = 120
+CALL_TIMEOUT = 60
+REPEAT_TIMEOUT = 10  # GitHub ends a request after this long
+
+
 class Response(NamedTuple):
     status: int
     data: object
 
 
-class _ConnectionFailure(RuntimeError):
-    """gh reported a network failure without an HTTP answer."""
+class _Retryable(RuntimeError):
+    """A failure to retry after `wait` seconds, None when GitHub names none."""
+
+    def __init__(self, message, wait: int | None = 0):
+        super().__init__(message)
+        self.wait = wait
 
 
 def _transient(status):
-    return status == 429 or 500 <= status <= 599
+    return 500 <= status <= 599
 
 
-def retry(send):
-    """Allow two retries. The caller can reconcile a write before replaying it."""
-    attempt = 0
-    while True:
+class Retry:
+    """Allow each call two retries, and the run one window of time spent on them.
+
+    The caller can reconcile a write before replaying it.
+    """
+
+    def __init__(self):
+        self.left: float = RETRY_WINDOW
+        self.deadline = math.inf
+
+    def __call__(self, send):
+        nested = self.deadline < math.inf
         try:
-            response = send(attempt)
-        except _ConnectionFailure:
-            if attempt == 2:
-                raise
-        else:
-            if not _transient(response.status) or attempt == 2:
-                return response
-        attempt += 1
-        time.sleep(attempt)
+            return self._repeat(send)
+        finally:
+            if not nested and self.deadline < math.inf:
+                self.left = self.deadline - time.monotonic()
+                self.deadline = math.inf
+
+    def call_timeout(self):
+        return min(CALL_TIMEOUT, max(REPEAT_TIMEOUT, self.deadline - time.monotonic()))
+
+    def _repeat(self, send):
+        attempt = 0
+        while True:
+            # A failed attempt counts as retrying, with any retries inside it.
+            limit = time.monotonic() + self.left
+            attempt += 1
+            try:
+                response = send(attempt - 1)
+            except _Retryable as error:
+                # GitHub's rule for an unnamed wait: a minute, then longer.
+                asked = 60 * attempt if error.wait is None else error.wait
+                if not self._pause(limit, attempt, asked):
+                    raise
+            else:
+                if not _transient(response.status) or not self._pause(limit, attempt):
+                    return response
+
+    def _pause(self, limit, attempt, asked=0):
+        """Sleep before the next attempt; False when none is left."""
+        self.deadline = min(self.deadline, limit)
+        wait = max(attempt, asked)
+        if attempt == 3 or time.monotonic() + wait > self.deadline:
+            return False
+        time.sleep(wait)
+        return True
 
 
-def exchange(arguments):
+def exchange(arguments, timeout):
     """Read one response, preserving HTTP status even for a proxy error page."""
     try:
-        completed = subprocess.run(arguments, capture_output=True, check=False)
+        completed = subprocess.run(
+            arguments, capture_output=True, check=False, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        raise _Retryable(f'gh did not finish within {timeout:.0f} s') from error
     except OSError as error:
         raise RuntimeError(f'could not run gh: {error}') from error
     # Decode here: Windows text-mode pipe readers can lose decoding exceptions.
@@ -65,23 +112,45 @@ def exchange(arguments):
         detail = ' '.join(stderr.split()) or 'no HTTP status in output'
         message = f'could not read gh response: {detail}'
         if completed.returncode and _CONNECTION.search(stderr):
-            raise _ConnectionFailure(message)
+            raise _Retryable(message)
         raise RuntimeError(message)
     status = int(match.group(1))
+    headers, data, unreadable = {}, None, None
     try:
-        return Response(status, _body(lines))
-    except RuntimeError:
-        if _transient(status):
-            return Response(status, None)
-        raise
+        data = _body(lines, headers)
+    except RuntimeError as error:
+        unreadable = error
+    _refuse_rate_limit(status, headers, data, arguments[5])
+    if unreadable and not _transient(status):
+        raise unreadable
+    return Response(status, data)
 
 
-def _body(lines):
+def _refuse_rate_limit(status, headers, data, endpoint):
+    said = data.get('message') if isinstance(data, dict) else None
+    said = ' '.join(said.split()) if isinstance(said, str) else ''
+    after = headers.get('retry-after', '')
+    spent = headers.get('x-ratelimit-remaining') == '0'
+    if status != 429 and not (
+            status == 403 and (after or spent or 'rate limit' in said.lower())):
+        return
+    reset = headers.get('x-ratelimit-reset', '')
+    wait = None
+    if after.isdecimal():
+        wait = int(after)
+    elif spent and reset.isdecimal():
+        wait = max(0, int(reset) - int(time.time()) + 1)
+    asked = 'gives no wait' if wait is None else f'asks for a wait of {wait} s'
+    raise _Retryable(
+        f'GitHub returned {status} for {endpoint}: '
+        f'{said[:300] or "rate limited"}; GitHub {asked}', wait)
+
+
+def _body(lines, headers):
     try:
         separator = lines.index('')
     except ValueError as error:
         raise RuntimeError('could not read gh response headers') from error
-    headers = {}
     for line in lines[1:separator]:
         name, found, value = line.partition(':')
         if found:
