@@ -127,6 +127,11 @@ before each comment write and aborts when it was closed or merged meanwhile.
 Assignment changes alone do not trigger the workflow: edit or push to the PR to
 request another check.
 
+For connection failures, HTTP 429 and HTTP 5xx, the gate retries after one
+second and then two seconds. Other HTTP errors are final. Before retrying
+a comment write, the gate checks for its marker again. If the earlier write
+already delivered the intended text, the gate leaves that comment alone.
+
 Commit attribution is an opt-in admission rule. When enabled, the gate checks
 every commit when the PR carries at most 250; a PR with more commits is refused
 because the action cannot verify it. Each commit's author and committer must

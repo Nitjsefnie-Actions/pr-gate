@@ -54,6 +54,7 @@ scripts/ci/*
 !scripts/ci/pr_content.py
 !scripts/ci/pr_policy.py
 !scripts/ci/pr_gate.py
+!scripts/ci/pr_transport.py
 !tests/
 tests/*
 !tests/_util.py
