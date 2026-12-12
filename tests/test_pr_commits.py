@@ -56,8 +56,7 @@ def _verdict(message):
     return code, body
 
 
-def test_conforming_subjects_pass(tmp):
-    del tmp
+def test_conforming_subjects_pass():
     for message in ('feat: add the check', 'fix(gate): x', 'FIX(Gate)!: x',
                     'Docs(a.b/c-d_é): x', 'chore!: x', 'revert: "feat: x"',
                     'refactor:  description after a second space',
@@ -66,8 +65,7 @@ def test_conforming_subjects_pass(tmp):
         assert _verdict(message) == (0, ''), message
 
 
-def test_nonconforming_subjects_fail(tmp):
-    del tmp
+def test_nonconforming_subjects_fail():
     for message in ('Update stuff', 'feature: x', 'feat:x', 'feat : x',
                     'feat(): x', 'feat( ): x', 'feat( a): x', 'feat(a ): x', 'feat(a(b)): x',
                     'feat(a)b: x', 'feat!(scope): x', 'feat(scope)!!: x',
@@ -81,8 +79,7 @@ def test_nonconforming_subjects_fail(tmp):
         assert FORMAT in body, (message, body)
 
 
-def test_every_failing_commit_is_listed_once_with_the_format_last(tmp):
-    del tmp
+def test_every_failing_commit_is_listed_once_with_the_format_last():
     commits = [_commit('Update stuff', sha='a' * 40),
                _commit('feat: fine', sha='b' * 40),
                _commit('Merge branch main', sha='c' * 40, parents=2),
@@ -100,8 +97,7 @@ def test_every_failing_commit_is_listed_once_with_the_format_last(tmp):
                             'Commit aaaaaaa has the subject'), error
 
 
-def test_the_stderr_line_carries_no_control_character(tmp):
-    del tmp
+def test_the_stderr_line_carries_no_control_character():
     subject = 'Update\r::error::forged\x1b[31m\u2028x'
     code, body, _fetches, error, _api = _gate([_commit(subject)])
     assert code == 2
@@ -112,16 +108,14 @@ def test_the_stderr_line_carries_no_control_character(tmp):
         line), line
 
 
-def test_only_a_multi_parent_commit_is_skipped(tmp):
-    del tmp
+def test_only_a_multi_parent_commit_is_skipped():
     for parents, expected in ((0, 2), (1, 2), (2, 0), (3, 0)):
         code, _body, _fetches, _error, _api = _gate(
             [_commit('Merge pull request #1', parents=parents)])
         assert code == expected, parents
 
 
-def test_both_checks_share_one_commit_list_fetch(tmp):
-    del tmp
+def test_both_checks_share_one_commit_list_fetch():
     commits = [_commit('Update stuff', login='mallory')]
     code, body, fetches, _error, _api = _gate(commits, attribution=True)
     assert (code, fetches) == (2, 1)
@@ -142,8 +136,7 @@ def test_both_checks_share_one_commit_list_fetch(tmp):
             for call in api.calls), api.calls
 
 
-def test_more_than_250_commits_name_every_check_that_cannot_verify(tmp):
-    del tmp
+def test_more_than_250_commits_name_every_check_that_cannot_verify():
     prefix = 'This pull request carries 251 commits; '
     for attribution, conventional, checks in (
             (False, True, 'the Conventional Commits check can verify at most '
@@ -161,8 +154,7 @@ def test_more_than_250_commits_name_every_check_that_cannot_verify(tmp):
     assert (code, body, fetches) == (0, '', 1)
 
 
-def test_a_malformed_commit_item_fails_closed(tmp):
-    del tmp
+def test_a_malformed_commit_item_fails_closed():
     code, _body, _fetches, error, _api = _gate(['feat: x'])
     assert (code, error) == (
         1, 'pr gate failed: commit response item is not an object\n')

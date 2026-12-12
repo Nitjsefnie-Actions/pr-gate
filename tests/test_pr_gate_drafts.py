@@ -17,8 +17,7 @@ def _gate(*, live_draft, **options):
     return gate.run(api, 'owner/repo', '99', 'alice', TEMPLATE, **options), api
 
 
-def test_skip_passes_only_a_run_whose_event_and_live_state_both_say_draft(tmp):
-    del tmp
+def test_skip_passes_only_a_run_whose_event_and_live_state_both_say_draft():
     for event_draft, live_draft, expected in (
             (False, False, JUDGED), (False, True, JUDGED),
             (True, False, JUDGED), (True, True, SKIPPED)):
@@ -30,8 +29,7 @@ def test_skip_passes_only_a_run_whose_event_and_live_state_both_say_draft(tmp):
             assert [call[0] for call in api.writes] == ['POST'], (event_draft, live_draft)
 
 
-def test_the_default_judges_a_draft_whatever_its_event_says(tmp):
-    del tmp
+def test_the_default_judges_a_draft_whatever_its_event_says():
     for event_draft in (False, True):
         code, api = _gate(live_draft=True, event_draft=event_draft)
         assert code == JUDGED and len(api.writes) == 1, event_draft

@@ -23,8 +23,7 @@ def _assert_numbers_code_spanned(comment):
             match.start(), spans, comment)
 
 
-def test_first_claimed_second_unassigned_names_the_second(tmp):
-    del tmp
+def test_first_claimed_second_unassigned_names_the_second():
     rendered = _valid_html(references=(
         f'Fixes {_issue_html(101)}\n'
         f'Fixes {_issue_html(104)}'))
@@ -41,8 +40,7 @@ def test_first_claimed_second_unassigned_names_the_second(tmp):
     _assert_numbers_code_spanned(_comment_body(writes[0]))
 
 
-def test_two_unassigned_closing_issues_are_named_together(tmp):
-    del tmp
+def test_two_unassigned_closing_issues_are_named_together():
     rendered = _valid_html(references=(
         f'Fixes {_issue_html(101)}\n'
         f'Fixes {_issue_html(104)}\n'
@@ -62,14 +60,13 @@ def test_two_unassigned_closing_issues_are_named_together(tmp):
     _assert_numbers_code_spanned(_comment_body(writes[0]))
 
 
-def test_a_punctuated_closing_keyword_still_needs_the_claim(tmp):
+def test_a_punctuated_closing_keyword_still_needs_the_claim():
     """The bypass this recognition exists to close.
 
     Each spelling closes its issue when the pull request merges, so a
     gate reading it as an ordinary mention lets an author close an
     issue assigned to somebody else.
     """
-    del tmp
     failures = []
     for spelling in ('(Fixes', 'hot-fixes', 'Fixes :'):
         rendered = _valid_html(references=(
@@ -94,8 +91,7 @@ def test_a_punctuated_closing_keyword_still_needs_the_claim(tmp):
     assert failures == [], failures
 
 
-def test_unassigned_mention_without_keyword_passes(tmp):
-    del tmp
+def test_unassigned_mention_without_keyword_passes():
     rendered = _valid_html(references=(
         f'Fixes {_issue_html(101)}\n'
         f'References {_issue_html(104)}'))
@@ -108,8 +104,7 @@ def test_unassigned_mention_without_keyword_passes(tmp):
     _assert_no_writes(writes)
 
 
-def test_closing_keyword_outside_related_is_checked(tmp):
-    del tmp
+def test_closing_keyword_outside_related_is_checked():
     summary = f'<p dir="auto">Also fixes {_issue_html(104)}.</p>'
     rendered = _valid_html().replace(_text_html('One sentence.'), summary)
     api = _api(
@@ -123,8 +118,7 @@ def test_closing_keyword_outside_related_is_checked(tmp):
     _assert_numbers_code_spanned(_comment_body(writes[0]))
 
 
-def test_duplicate_closing_reference_is_looked_up_once(tmp):
-    del tmp
+def test_duplicate_closing_reference_is_looked_up_once():
     summary = (
         f'<p dir="auto">Fixes {_issue_html(104)}. Again '
         f'fixes {_issue_html(104)}.</p>')
@@ -144,12 +138,11 @@ def test_duplicate_closing_reference_is_looked_up_once(tmp):
         writes[0], OPEN_FIRST, ['Issue `#104` is not assigned to you.'])
 
 
-def test_keyword_overflow_reports_overflow_only(tmp):
+def test_keyword_overflow_reports_overflow_only():
     """The checked bound separates two outcomes: past it the gate reports
     only the overflow, and at it a fully unassigned checked set is named.
     Both fail the gate's check.
     """
-    del tmp
     numbers = list(range(101, 122))
     body = _valid_body(' '.join(f'Fixes #{number}' for number in numbers))
     rendered = _valid_html(references=' '.join(
@@ -182,11 +175,10 @@ def test_keyword_overflow_reports_overflow_only(tmp):
         writes[0], OPEN_FIRST, [unassigned])
 
 
-def test_unclaimed_issue_comments_naming_the_issue(tmp):
+def test_unclaimed_issue_comments_naming_the_issue():
     """The issue's scenario: a template-conformant body whose only
     failure is the referenced closing issue's missing assignment.
     """
-    del tmp
     api = _api(issues={'101': _issue('bob')})
     code, writes, _output, _error = _execute(api, _valid_body())
     assert code == 2
@@ -197,8 +189,7 @@ def test_unclaimed_issue_comments_naming_the_issue(tmp):
     _assert_numbers_code_spanned(_comment_body(writes[0]))
 
 
-def test_three_unassigned_closing_issues_are_named_together(tmp):
-    del tmp
+def test_three_unassigned_closing_issues_are_named_together():
     rendered = _valid_html(references='\n'.join(
         f'Fixes {_issue_html(number)}'
         for number in (101, 104, 105, 106)))
@@ -218,8 +209,7 @@ def test_three_unassigned_closing_issues_are_named_together(tmp):
     _assert_numbers_code_spanned(_comment_body(writes[0]))
 
 
-def test_missing_issue_is_unclaimed(tmp):
-    del tmp
+def test_missing_issue_is_unclaimed():
     code, writes, _output, _error = _execute(
         _api(issues={}), _valid_body())
     assert code == 2
@@ -228,8 +218,7 @@ def test_missing_issue_is_unclaimed(tmp):
         writes[0], OPEN_FIRST, ['No checked issue is assigned to you.'])
 
 
-def test_pull_request_reference_is_unclaimed(tmp):
-    del tmp
+def test_pull_request_reference_is_unclaimed():
     api = _api(issues={'101': _issue(pull_request=True)})
     code, writes, _output, _error = _execute(api, _valid_body())
     assert code == 2
@@ -238,8 +227,7 @@ def test_pull_request_reference_is_unclaimed(tmp):
         writes[0], OPEN_FIRST, ['No checked issue is assigned to you.'])
 
 
-def test_layout_failure_with_reference_comments(tmp):
-    del tmp
+def test_layout_failure_with_reference_comments():
     body = _layout_body(
         ('Related Issues and Pull Requests', 'Fixes #101'),
         ('Changes', '- One change'),
@@ -257,8 +245,7 @@ def test_layout_failure_with_reference_comments(tmp):
         ['Required section "Summary" is missing.'])
 
 
-def test_reference_outside_related_does_not_claim(tmp):
-    del tmp
+def test_reference_outside_related_does_not_claim():
     body = _valid_body('none').replace(
         'One sentence.', 'Summary references #101.')
     summary = f'<p dir="auto">Summary references {_issue_html(101)}.</p>'
@@ -273,8 +260,7 @@ def test_reference_outside_related_does_not_claim(tmp):
         ['No checked issue is assigned to you.'])
 
 
-def test_fenced_reference_is_not_looked_up(tmp):
-    del tmp
+def test_fenced_reference_is_not_looked_up():
     body = _valid_body('```\nFixes #101\n```')
     rendered = _valid_html(references=GITHUB_HTML['fenced_code'])
     api = _api(issues={}, rendered=rendered)
@@ -286,8 +272,7 @@ def test_fenced_reference_is_not_looked_up(tmp):
     assert _issue_gets(api) == []
 
 
-def test_issue_lookup_failure_fails_without_writes(tmp):
-    del tmp
+def test_issue_lookup_failure_fails_without_writes():
     api = _api(fail={'issues/101'})
     code, writes, _output, error = _execute(api, _valid_body())
     assert code == 1
@@ -297,8 +282,7 @@ def test_issue_lookup_failure_fails_without_writes(tmp):
         'repos/owner/repo/issues/101\n')
 
 
-def test_preamble_closing_reference_is_checked(tmp):
-    del tmp
+def test_preamble_closing_reference_is_checked():
     rendered = (
         '<p dir="auto">Fixes ' + _issue_html(104) + '</p>\n'
         + _valid_html())
@@ -314,8 +298,7 @@ def test_preamble_closing_reference_is_checked(tmp):
     _assert_numbers_code_spanned(_comment_body(writes[0]))
 
 
-def test_heading_closing_reference_is_checked(tmp):
-    del tmp
+def test_heading_closing_reference_is_checked():
     rendered = (
         _valid_html()
         + f'\n<h2 dir="auto">Fixes {_issue_html(105)}</h2>\n'
@@ -334,8 +317,7 @@ def test_heading_closing_reference_is_checked(tmp):
     _assert_numbers_code_spanned(_comment_body(writes[0]))
 
 
-def test_comma_separated_closing_list_is_checked(tmp):
-    del tmp
+def test_comma_separated_closing_list_is_checked():
     rendered = _valid_html(references=(
         f'Fixes {_issue_html(101)}, {_issue_html(104)}'))
     api = _api(
@@ -350,11 +332,10 @@ def test_comma_separated_closing_list_is_checked(tmp):
     _assert_numbers_code_spanned(_comment_body(writes[0]))
 
 
-def test_assigning_the_issue_resolves_the_refusal(tmp):
+def test_assigning_the_issue_resolves_the_refusal():
     """Once the issue is assigned, the next check passes and rewrites
     the same gate comment instead of starting a second thread.
     """
-    del tmp
     rendered = _valid_html(references=f'Fixes {_issue_html(104)}')
     api = _api(issues={'104': _issue('bob')}, rendered=rendered)
     code, writes, _output, _error = _execute(
@@ -376,11 +357,10 @@ def test_assigning_the_issue_resolves_the_refusal(tmp):
     assert api.pull['state'] == 'open'
 
 
-def test_a_still_failing_rerun_updates_the_gate_comment(tmp):
+def test_a_still_failing_rerun_updates_the_gate_comment():
     """Every push re-runs the gate, so a refusal must rewrite the one
     gate comment rather than post a new one per run.
     """
-    del tmp
     api = _api(issues={'101': _issue('bob')}, comments=[_gate_comment()])
     code, writes, _output, _error = _execute(api, _valid_body())
     assert code == 2

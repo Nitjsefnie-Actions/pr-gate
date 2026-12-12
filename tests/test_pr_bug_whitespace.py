@@ -34,31 +34,26 @@ def _decision(case, api_title, verdict, reason=None):
         assert reason in api.comments[0]['body'], api.comments
 
 
-def test_captured_one_space_code_title_matches(tmp):
-    del tmp
+def test_captured_one_space_code_title_matches():
     _decision(CASES['code_one_space'], 'The bug', 'admitted')
 
 
-def test_captured_two_space_code_title_does_not_match_one_space_api_title(tmp):
-    del tmp
+def test_captured_two_space_code_title_does_not_match_one_space_api_title():
     _decision(CASES['code_two_spaces'], 'The bug', 'refused', 'copy its visible title exactly')
 
 
-def test_captured_code_newline_is_not_a_single_line_bug_pointer(tmp):
-    del tmp
+def test_captured_code_newline_is_not_a_single_line_bug_pointer():
     _decision(CASES['code_newline'], 'The bug', 'refused', 'only unordered list items')
 
 
-def test_bug_normal_flow_whitespace_still_collapses(tmp):
-    del tmp
+def test_bug_normal_flow_whitespace_still_collapses():
     case = CASES['code_two_spaces']
     for title in ('The  bug', 'The\nbug', 'The <em> \n</em>bug', '<code>The</code> \nbug'):
         rendered = case['rendered'].replace('<code class="notranslate">The  bug</code>', title)
         _decision({**case, 'rendered': rendered}, 'The bug', 'admitted')
 
 
-def test_code_whitespace_survives_inline_nesting_and_list_containers(tmp):
-    del tmp
+def test_code_whitespace_survives_inline_nesting_and_list_containers():
     case = CASES['code_two_spaces']
     rendered = case['rendered'].replace(
         '<code class="notranslate">The  bug</code>', '<code>The<em>  </em>bug</code>')

@@ -51,16 +51,14 @@ MISSING_SECTIONS = [
         'Testing')]
 
 
-def test_admissible_open_without_prior_comment_does_not_write(tmp):
-    del tmp
+def test_admissible_open_without_prior_comment_does_not_write():
     code, writes, output, _error = _execute(_api(), _valid_body())
     assert code == 0
     _assert_no_writes(writes)
     assert '101' in output, output
 
 
-def test_admissible_open_resolves_a_prior_gate_comment(tmp):
-    del tmp
+def test_admissible_open_resolves_a_prior_gate_comment():
     api = _api(comments=[_gate_comment()])
     code, writes, _output, _error = _execute(api, _valid_body())
     assert code == 0
@@ -69,11 +67,10 @@ def test_admissible_open_resolves_a_prior_gate_comment(tmp):
     _assert_gate_message(writes[0], RESOLVED_FIRST)
 
 
-def test_closed_pull_is_neither_analysed_nor_written(tmp):
+def test_closed_pull_is_neither_analysed_nor_written():
     """A closed pull request cannot merge, so the gate leaves it alone,
     whoever closed it and whatever an earlier gate comment says.
     """
-    del tmp
     for comments in ([], [_gate_comment()], [_inline_marker_comment()]):
         api = _api(state='closed', comments=comments,
                    fail={'comments', 'markdown'})
@@ -83,8 +80,7 @@ def test_closed_pull_is_neither_analysed_nor_written(tmp):
         assert api.calls == [('GET', 'repos/owner/repo/pulls/99', None)]
 
 
-def test_inline_marker_mention_does_not_replace_a_new_comment(tmp):
-    del tmp
+def test_inline_marker_mention_does_not_replace_a_new_comment():
     api = _api(
         comments=[_inline_marker_comment()],
         issues={'101': _issue('bob')})
@@ -96,8 +92,7 @@ def test_inline_marker_mention_does_not_replace_a_new_comment(tmp):
         writes[0], OPEN_FIRST, ['Issue `#101` is not assigned to you.'])
 
 
-def test_contributor_marker_comment_is_not_selected(tmp):
-    del tmp
+def test_contributor_marker_comment_is_not_selected():
     comment = {
         'id': 55,
         'user': {'login': 'alice'},
@@ -124,8 +119,7 @@ def test_a_run_leaves_only_the_earliest_gate_comment(issues, expected):
         'repos/owner/repo/pulls/99'] * 3
 
 
-def test_bodies_github_renders_away_are_reported(tmp):
-    del tmp
+def test_bodies_github_renders_away_are_reported():
     for body, rendered in RENDERS_TO_NOTHING:
         code, writes, _output, _error = _execute(
             _api(issues={}, rendered=rendered), body)
@@ -137,9 +131,8 @@ def test_bodies_github_renders_away_are_reported(tmp):
             [*MISSING_SECTIONS, 'No checked issue is assigned to you.'])
 
 
-def test_a_body_of_only_template_comments_is_reported(tmp):
+def test_a_body_of_only_template_comments_is_reported():
     """Instruction comments render as padding after all headings are removed."""
-    del tmp
     body = '\n\n'.join(re.findall(r'<!--.*?-->', TEMPLATE, re.DOTALL))
     code, writes, _output, _error = _execute(
         _api(issues={}, rendered='\n' * 9), body)
@@ -152,8 +145,7 @@ def test_a_body_of_only_template_comments_is_reported(tmp):
          'No checked issue is assigned to you.'])
 
 
-def test_retained_instruction_comment_is_reported(tmp):
-    del tmp
+def test_retained_instruction_comment_is_reported():
     instruction = re.search(r'<!--.*?-->', TEMPLATE, re.DOTALL).group(0)
     body = _valid_body().replace(
         '- One change', f'- One change\n{instruction}')
@@ -166,7 +158,7 @@ def test_retained_instruction_comment_is_reported(tmp):
         ['Remove the template instruction comments.'])
 
 
-def test_refusal_exits_two_and_names_the_reasons_on_stderr(tmp):
+def test_refusal_exits_two_and_names_the_reasons_on_stderr():
     """An inadmissible pull request fails the gate's own check.
 
     Exit 2 is what a ruleset requiring the check reads as a failure, and
@@ -174,7 +166,6 @@ def test_refusal_exits_two_and_names_the_reasons_on_stderr(tmp):
     stderr line states the observation, with the same defect reasons the
     gate comment carries, verbatim; the pull request stays open.
     """
-    del tmp
     api = _api(issues={})
     code, writes, output, error = _execute(api, _valid_body())
     assert code == 2
@@ -187,8 +178,7 @@ def test_refusal_exits_two_and_names_the_reasons_on_stderr(tmp):
     assert api.pull['state'] == 'open'
 
 
-def test_refusal_comment_names_the_failing_check_and_no_close(tmp):
-    del tmp
+def test_refusal_comment_names_the_failing_check_and_no_close():
     code, writes, _output, _error = _execute(_api(issues={}), _valid_body())
     assert code == 2
     text = ' '.join(_comment_body(writes[0]).split())
@@ -200,8 +190,7 @@ def test_refusal_comment_names_the_failing_check_and_no_close(tmp):
         assert phrase not in text.lower(), (phrase, text)
 
 
-def test_refusal_joins_every_reason_on_one_stderr_line(tmp):
-    del tmp
+def test_refusal_joins_every_reason_on_one_stderr_line():
     rendered = NESTED_HEADING_HTML['footnote_section_in_heading']
     code, writes, output, error = _execute(
         _api(rendered=rendered), _valid_body())
@@ -217,14 +206,13 @@ def test_refusal_joins_every_reason_on_one_stderr_line(tmp):
         ('POST', 'repos/owner/repo/issues/99/comments')]
 
 
-def test_refusal_carries_the_overflow_reason_verbatim(tmp):
+def test_refusal_carries_the_overflow_reason_verbatim():
     """A reason is long by design; the stderr line must not rewrap it.
 
     The joined line is the run-log copy of the gate comment's reasons
     block, so each reason travels whole: no truncation, no rewrap, and
     the overflow sentence rides beside a layout reason on one line.
     """
-    del tmp
     numbers = list(range(101, 127))
     body = _layout_body(
         ('Related Issues and Pull Requests',
@@ -249,11 +237,10 @@ def test_refusal_carries_the_overflow_reason_verbatim(tmp):
         ('POST', 'repos/owner/repo/issues/99/comments')]
 
 
-def test_resolved_notice_is_the_first_line_and_marker_only(tmp):
+def test_resolved_notice_is_the_first_line_and_marker_only():
     """With no close there is no reopen follow-up for the resolved notice
     to carry: it says the pull request passes, and nothing more.
     """
-    del tmp
     api = _api(comments=[_gate_comment()])
     code, writes, _output, _error = _execute(api, _valid_body())
     assert code == 0
@@ -262,23 +249,19 @@ def test_resolved_notice_is_the_first_line_and_marker_only(tmp):
     assert _comment_body(writes[0]) == f'{RESOLVED_FIRST}\n{MARKER}\n'
 
 
-def test_open_admissible_human_close_aborts_resolved_comment_patch(tmp):
-    del tmp
+def test_open_admissible_human_close_aborts_resolved_comment_patch():
     _assert_open_resolved_human_close_aborts_comment()
 
 
-def test_open_inadmissible_human_close_aborts_the_comment(tmp):
-    del tmp
+def test_open_inadmissible_human_close_aborts_the_comment():
     _assert_open_inadmissible_human_close_aborts_comment()
 
 
-def test_open_inadmissible_merge_aborts_before_comment(tmp):
-    del tmp
+def test_open_inadmissible_merge_aborts_before_comment():
     _assert_open_inadmissible_merge_aborts_comment()
 
 
-def test_merged_pull_returns_before_comments_or_render(tmp):
-    del tmp
+def test_merged_pull_returns_before_comments_or_render():
     api = _api(merged=True, fail={'comments', 'markdown'})
     code, writes, _output, _error = _execute(api, _valid_body())
     assert code == 0
@@ -287,8 +270,7 @@ def test_merged_pull_returns_before_comments_or_render(tmp):
         ('GET', 'repos/owner/repo/pulls/99', None)]
 
 
-def test_unusable_render_fails_without_writes(tmp):
-    del tmp
+def test_unusable_render_fails_without_writes():
     cases = (
         (
             _api(fail={'markdown'}),
@@ -307,13 +289,11 @@ def test_unusable_render_fails_without_writes(tmp):
         assert error == expected
 
 
-def test_one_fixing_edit_resolves_the_refusal(tmp):
-    del tmp
+def test_one_fixing_edit_resolves_the_refusal():
     _assert_two_run_replay()
 
 
-def test_unknown_section_name_cannot_inject_a_live_reference(tmp):
-    del tmp
+def test_unknown_section_name_cannot_inject_a_live_reference():
     name = 'x`#1'
     body = _valid_body() + f'\n## {name}\nUnknown.\n'
     rendered = _valid_html() + _html_body((name, _text_html('Unknown.')))
@@ -331,8 +311,7 @@ def test_unknown_section_name_cannot_inject_a_live_reference(tmp):
             match.start(), spans, comment)
 
 
-def test_a_nested_heading_is_reported(tmp):
-    del tmp
+def test_a_nested_heading_is_reported():
     rendered = NESTED_HEADING_HTML['footnote_section_in_heading']
     code, writes, _output, _error = _execute(
         _api(rendered=rendered), _valid_body())
@@ -345,8 +324,7 @@ def test_a_nested_heading_is_reported(tmp):
          'No checked issue is assigned to you.'])
 
 
-def test_a_nested_heading_alone_is_reported(tmp):
-    del tmp
+def test_a_nested_heading_alone_is_reported():
     rendered = NESTED_HEADING_HTML['empty_heading_in_div']
     code, writes, _output, _error = _execute(
         _api(rendered=rendered), _valid_body())
@@ -400,8 +378,7 @@ def test_reasonless_status_line_is_accepted(tmp):
     assert (result.returncode, _recorded_writes(calls)) == (0, [])
 
 
-def test_paginated_page_must_be_a_list(tmp):
-    del tmp
+def test_paginated_page_must_be_a_list():
     gate = _gate_module()
     api = _PaginationApi([gate.Response(200, {'items': []})])
     error = _runtime_error(
@@ -409,8 +386,7 @@ def test_paginated_page_must_be_a_list(tmp):
     assert error == 'paginated gh response is not a list'
 
 
-def test_pagination_short_page_uses_safe_fields(tmp):
-    del tmp
+def test_pagination_short_page_uses_safe_fields():
     gate = _gate_module()
     api = _PaginationApi([gate.Response(200, [1, 2])])
     response = gate.GhApi.paginate(api, 'repos/x/issues/1/comments')
@@ -448,8 +424,7 @@ def test_pagination_stops_at_page_limit(endpoint, limit, message):
     assert api.calls[-1][3][-1] == f'page={limit}'
 
 
-def test_paginate_runtime_error_is_reported_by_run(tmp):
-    del tmp
+def test_paginate_runtime_error_is_reported_by_run():
     api = _api(paginate_error='boom')
     code, writes, _output, error = _execute_without_runtime_escape(
         api, _valid_body())
@@ -458,8 +433,7 @@ def test_paginate_runtime_error_is_reported_by_run(tmp):
     assert error == 'pr gate failed: boom\n'
 
 
-def test_runtime_error_is_reported_by_run(tmp):
-    del tmp
+def test_runtime_error_is_reported_by_run():
     api = _api()
 
     def fail_request(_method, _endpoint, _payload=None):
@@ -472,8 +446,7 @@ def test_runtime_error_is_reported_by_run(tmp):
     assert error == 'pr gate failed: transport unavailable\n'
 
 
-def test_pull_response_must_be_an_object(tmp):
-    del tmp
+def test_pull_response_must_be_an_object():
     gate = _gate_module()
     api = _api()
     request = api.request
@@ -490,8 +463,7 @@ def test_pull_response_must_be_an_object(tmp):
     assert error == 'pr gate failed: pull request response is not an object\n'
 
 
-def test_markdown_response_must_be_text(tmp):
-    del tmp
+def test_markdown_response_must_be_text():
     code, writes, _output, error = _execute(
         _api(rendered={'html': 'not text'}), _valid_body())
     assert code == 1
@@ -499,8 +471,7 @@ def test_markdown_response_must_be_text(tmp):
     assert error == 'pr gate failed: markdown response is not text\n'
 
 
-def test_main_reports_missing_repo(tmp):
-    del tmp
+def test_main_reports_missing_repo():
     gate = _gate_module()
     with mock.patch.dict(os.environ):
         os.environ.pop('REPO', None)
