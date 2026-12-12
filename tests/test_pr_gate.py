@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _prgate import (  # noqa: E402
     BOT, CLI_FOOTER_HTML, OPEN_FIRST, MARKER,
@@ -260,73 +262,34 @@ def test_resolved_notice_is_the_first_line_and_marker_only(tmp):
 
 
 class _RefusedCommentApi(FakeApi):
-    """The comment POST answers with the given refusal."""
-
-    _DEFAULT_DATA = object()
-
-    def __init__(self, status=422, data=_DEFAULT_DATA):
+    """Refuse a comment with the supplied GitHub error body."""
+    def __init__(self, status, data):
         super().__init__(pull=_pull(), issues={})
-        self.refusal_status = status
-        self.refusal_data = ({
-            'message': 'Validation Failed',
-            'errors': [{'resource': 'IssueComment', 'field': 'body',
-                        'code': 'invalid'}]}
-            if data is _RefusedCommentApi._DEFAULT_DATA else data)
+        self.refusal = _Response(status, data)
 
     def request(self, method, endpoint, payload=None):
-        if (method == 'POST'
-                and endpoint == 'repos/owner/repo/issues/99/comments'):
+        if method == 'POST' and endpoint == 'repos/owner/repo/issues/99/comments':
             self.calls.append((method, endpoint, payload))
             self.writes.append((method, endpoint, payload))
-            return _Response(self.refusal_status, self.refusal_data)
+            return self.refusal
         return super().request(method, endpoint, payload)
 
 
-def test_write_failure_message_carries_the_response_body(tmp):
-    """A refusal reason discarded from the error is a refusal unread.
-
-    GitHub's reason for refusing a write travels only in the response
-    body, so the body's `message` and `errors` are rendered into the
-    error string (compact JSON, sorted keys, cut at a bound). A body
-    with no content leaves the status-only message byte-identical, and
-    the run that hits the refusal exits 1 with that line on stderr.
-    """
-    del tmp
-    gate = _gate_module()
+def test_write_failure_message_carries_the_response_body():
     endpoint = 'repos/owner/repo/issues/99/comments'
-
-    def raised(call):
-        try:
-            call()
-        except gate._GateError as error:
-            return error
-        raise AssertionError('_GateError was not raised')
-
-    error = raised(lambda: gate._write(
-        _RefusedCommentApi(data={'message': 'y' * 500}),
-        'POST', endpoint, {'body': 'x'}))
-    prefix = f'GitHub returned 422 for {endpoint}: '
-    assert str(error).startswith(prefix), error
-    detail = str(error)[len(prefix):]
-    assert detail.startswith('yyy'), detail
-    assert len(detail) == gate._BODY_DETAIL_LIMIT, detail
-    assert detail.endswith('...'), detail
-
-    expected = (
-        f'GitHub returned 422 for {endpoint}: Validation Failed; '
-        '{"code":"invalid","field":"body","resource":"IssueComment"}')
-    refused = raised(lambda: gate._write(
-        _RefusedCommentApi(), 'POST', endpoint, {'body': 'x'}))
-    assert str(refused) == expected
-
-    bare = raised(lambda: gate._write(
-        _RefusedCommentApi(status=500, data=None),
-        'POST', endpoint, {'body': 'x'}))
-    assert str(bare) == f'GitHub returned 500 for {endpoint}'
-
-    code, _writes, _output, run_error = _execute(
-        _RefusedCommentApi(), _valid_body())
-    assert (code, run_error) == (1, f'pr gate failed: {expected}\n')
+    assert (gate := _gate_module()) is not None
+    limit = gate._BODY_DETAIL_LIMIT
+    data = {'message': 'Validation Failed',
+            'errors': [{'resource': 'IssueComment', 'field': 'body', 'code': 'invalid'}]}
+    for status, response, detail in [
+            (422, {'message': 'y' * 500}, ': ' + 'y' * (limit - 3) + '...'),
+            (422, data, ': Validation Failed; '
+             '{"code":"invalid","field":"body","resource":"IssueComment"}'),
+            (500, None, '')]:
+        with mock.patch('time.sleep'):
+            code, _, _, error = _execute(_RefusedCommentApi(status, response), _valid_body())
+        assert code == 1
+        assert error == f'pr gate failed: GitHub returned {status} for {endpoint}{detail}\n'
 
 
 def test_open_admissible_human_close_aborts_resolved_comment_patch(tmp):
@@ -381,10 +344,11 @@ def test_failed_comment_write_fails_the_run(tmp):
     api = _api(
         issues={}, rendered=rendered,
         fail={'POST repos/owner/repo/issues/99/comments'})
-    code, writes, _output, error = _execute(api, body)
+    with mock.patch('time.sleep') as pause:
+        code, writes, _output, error = _execute(api, body)
     assert code == 1
-    assert _write_sequence(writes) == [
-        ('POST', 'repos/owner/repo/issues/99/comments')]
+    assert _write_sequence(writes) == [('POST', 'repos/owner/repo/issues/99/comments')] * 3
+    assert pause.call_args_list == [mock.call(1), mock.call(2)]
     assert error == (
         'pr gate failed: GitHub returned 500 for '
         'repos/owner/repo/issues/99/comments\n')
@@ -468,34 +432,14 @@ def test_gh_oserror_is_reported(tmp):
     assert error.startswith('could not run gh: '), error
 
 
-def test_invalid_gh_status_line_is_reported(tmp):
-    _assert_script_error(
-        tmp, _script_fixtures(bad_status=True),
-        'could not read gh response: no HTTP status in output')
-
-
-def test_non_json_gh_body_is_reported(tmp):
-    _assert_script_error(
-        tmp, _script_fixtures(non_json=True),
-        'could not parse gh response body')
-
-
-def test_gh_response_requires_a_header_body_separator(tmp):
-    _assert_script_error(
-        tmp, _script_fixtures(no_separator=True),
-        'could not read gh response headers')
-
-
-def test_gh_response_rejects_an_unknown_media_type(tmp):
-    _assert_script_error(
-        tmp, _script_fixtures(unsupported_media=True),
-        'unsupported gh response media type: application/octet-stream')
-
-
-def test_gh_response_rejects_duplicate_content_type(tmp):
-    _assert_script_error(
-        tmp, _script_fixtures(duplicate_content_type=True),
-        'duplicate gh response header: content-type')
+@pytest.mark.parametrize('fault, expected', [
+    ('bad_status', 'could not read gh response: no HTTP status in output'),
+    ('non_json', 'could not parse gh response body'),
+    ('no_separator', 'could not read gh response headers'),
+    ('unsupported_media', 'unsupported gh response media type: application/octet-stream'),
+    ('duplicate_content_type', 'duplicate gh response header: content-type')])
+def test_gh_protocol_error(tmp, fault, expected):
+    _assert_script_error(tmp, _script_fixtures(**{fault: True}), expected)
 
 
 def test_reasonless_status_line_is_accepted(tmp):
@@ -537,31 +481,18 @@ def test_non_200_second_page_fails_without_writes(tmp):
         'GitHub returned 500 for repos/owner/repo/issues/99/comments')
 
 
-def test_pagination_stops_after_fifty_full_pages(tmp):
-    del tmp
-    gate = _gate_module()
-    pages = [gate.Response(200, list(range(100))) for _ in range(51)]
-    api = _PaginationApi(pages)
-    error = _runtime_error(
-        lambda: gate.GhApi.paginate(api, 'repos/x/issues/1/comments'))
-    assert error == 'gh pagination exceeded 50 pages'
-    assert len(api.calls) == 50
+@pytest.mark.parametrize('endpoint, limit, message', [
+    ('issues/1/comments', 50, 'gh pagination exceeded 50 pages'),
+    ('pulls/1/commits', 3, 'gh pagination exceeded 3 commit pages')])
+def test_pagination_stops_at_page_limit(endpoint, limit, message):
+    assert (gate := _gate_module()) is not None, 'scripts/ci/pr_gate.py is not implemented'
+    api = _PaginationApi([gate.Response(200, list(range(100)))] * (limit + 1))
+    with pytest.raises(RuntimeError) as failure:
+        gate.GhApi.paginate(api, 'repos/x/' + endpoint)
+    assert str(failure.value) == message
+    assert len(api.calls) == limit
     assert api.calls[0][3][-1] == 'page=1'
-    assert api.calls[-1][3][-1] == 'page=50'
-
-
-def test_pagination_stops_after_three_full_commit_pages(tmp):
-    del tmp
-    gate = _gate_module()
-    assert gate is not None, 'scripts/ci/pr_gate.py is not implemented'
-    pages = [gate.Response(200, list(range(100))) for _ in range(3)]
-    api = _PaginationApi(pages)
-    error = _runtime_error(
-        lambda: gate.GhApi.paginate(api, 'repos/x/pulls/1/commits'))
-    assert error == 'gh pagination exceeded 3 commit pages'
-    assert len(api.calls) == 3
-    assert api.calls[0][3][-1] == 'page=1'
-    assert api.calls[-1][3][-1] == 'page=3'
+    assert api.calls[-1][3][-1] == f'page={limit}'
 
 
 def test_paginate_runtime_error_is_reported_by_run(tmp):

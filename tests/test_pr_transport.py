@@ -1,10 +1,79 @@
-"""Real gh protocol bytes are strict UTF-8, independent of locale defaults."""
+"""GitHub CLI response decoding, transient failures and comment delivery."""
 import json
 import os
 import subprocess
 import sys
+from unittest import mock
 
-from _prgate import ROOT, _write_gh_stub
+import pytest
+
+from _prgate import ROOT, _gate_comment, _gate_module, _write_gh_stub
+
+
+@pytest.fixture(name='api')
+def cli_fixture():
+    gate = _gate_module()
+    assert gate is not None
+    client = gate.GhApi()
+    client.gh = 'gh'
+    return client
+
+
+def reply(status, data=None):
+    if isinstance(status, str):
+        return subprocess.CompletedProcess([], 1, b'', status.encode())
+    raw = f'HTTP/2 {status}\nContent-Type: application/json\n\n{json.dumps(data)}'
+    return subprocess.CompletedProcess([], int(status >= 400), raw.encode(), b'')
+
+
+@pytest.mark.parametrize('fault', [
+    'error connecting to api.github.com', 'Get "https://api.github.com/x": connection refused',
+    'dial tcp: i/o timeout', 'read: connection reset by peer', 429, 500, 503, 599])
+def test_retry_same_page(api, fault):
+    proxy = subprocess.CompletedProcess([], 1, b'HTTP/2 502\n\nBad Gateway', b'')
+    replies = [reply(fault), proxy, reply(200, [7])]
+    with mock.patch('subprocess.run', side_effect=replies) as run, mock.patch('time.sleep') as wait:
+        assert api.paginate('comments').data == [7]
+    assert run.call_args_list == [run.call_args_list[0]] * 3
+    assert wait.call_args_list == [mock.call(1), mock.call(2)]
+
+
+@pytest.mark.parametrize('status', [400, 403, 404, 422, 499, 503, 'i/o timeout'])
+def test_final_status(api, status):
+    with mock.patch('subprocess.run', return_value=reply(status)) as run:
+        with mock.patch('time.sleep') as wait:
+            if isinstance(status, str):
+                with pytest.raises(RuntimeError, match=status):
+                    api.request('POST', 'markdown', {'text': 'x'})
+            else:
+                assert api.request('POST', 'markdown', {'text': 'x'}).status == status
+    assert run.call_count == (1 if isinstance(status, int) and status < 500 else 3)
+    assert wait.call_count == run.call_count - 1
+
+
+@pytest.mark.parametrize('landed, closed', [(True, False), (False, False), (False, True)])
+@pytest.mark.parametrize('existing', [True, False])
+def test_lost_comment_reply(api, landed, closed, existing):
+    gate = _gate_module()
+    assert gate is not None
+    comment = _gate_comment()
+    initial = dict(comment, body='old ' + comment['body']) if existing else None
+    saved = [comment] if landed else [initial] if initial else []
+    replies = [reply(200, {'state': 'open'}), reply('connection reset by peer'), reply(200, saved),
+               reply(200, {'state': 'closed' if closed else 'open'}), reply(201)]
+    with mock.patch('subprocess.run', side_effect=replies) as run, mock.patch('time.sleep') as wait:
+        args = api, 'o/r', '7', initial, comment['body']
+        if closed:
+            pytest.raises(RuntimeError, gate._write_comment, *args).match('state changed')
+        else:
+            gate._write_comment(*args)
+    calls = [call.args[0][4:6] for call in run.call_args_list]
+    write = ['PATCH', 'repos/o/r/issues/comments/7'] if existing else [
+        'POST', 'repos/o/r/issues/7/comments']
+    read = ['GET', 'repos/o/r/pulls/7']
+    assert calls == [read, write, ['GET', 'repos/o/r/issues/7/comments']] + (
+        [] if landed else [read] if closed else [read, write])
+    wait.assert_called_once_with(1)
 
 
 def _request_in_c_locale(tmp, payload, checks):

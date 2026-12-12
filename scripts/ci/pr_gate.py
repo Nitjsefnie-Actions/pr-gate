@@ -4,13 +4,13 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import NamedTuple
 
 if __package__:
+    # pylint: disable-next=relative-beyond-top-level
+    from .pr_transport import Response, exchange, retry
     # pylint: disable-next=relative-beyond-top-level
     from .pr_policy import base_template
     # pylint: disable-next=relative-beyond-top-level
@@ -25,6 +25,7 @@ if __package__:
         referenced_issues, retains_instruction_comment,
     )
 else:
+    from pr_transport import Response, exchange, retry
     from pr_policy import base_template
     from pr_content import bug_issue_errors, section_content
     from pr_attribution import AttributionError
@@ -46,12 +47,6 @@ INSTRUCTION_REASON = 'Remove the template instruction comments.'
 # distinct from the 1 an aborted run returns, so a ruleset that requires
 # the check holds the merge until the body is fixed.
 INADMISSIBLE_EXIT = 2
-_STATUS_LINE = re.compile(r'^HTTP/\S+ ([0-9]{3})(?: |$)')
-
-
-class Response(NamedTuple):
-    status: int
-    data: object
 
 
 class GhApi:
@@ -84,51 +79,10 @@ class GhApi:
                 path = Path(directory) / 'payload.json'
                 path.write_text(json.dumps(payload), encoding='utf-8')
                 arguments.extend(('--input', str(path)))
-            try:
-                completed = subprocess.run(
-                    arguments, capture_output=True, check=False)
-                # Decode in this thread: Windows text-mode pipe readers can
-                # otherwise lose decoding exceptions in their reader threads.
-                stdout = completed.stdout.decode('utf-8', errors='strict')
-                stderr = completed.stderr.decode('utf-8', errors='strict')
-            except OSError as error:
-                raise RuntimeError(f'could not run gh: {error}') from error
-            except UnicodeError as error:
-                raise RuntimeError('could not decode gh response as UTF-8') from error
-        lines = stdout.splitlines()
-        match = _STATUS_LINE.match(lines[0]) if lines else None
-        if match is None:
-            detail = (' '.join(stderr.split())
-                      or 'no HTTP status in output')
-            raise RuntimeError(f'could not read gh response: {detail}')
-        try:
-            separator = lines.index('')
-        except ValueError as error:
-            raise RuntimeError('could not read gh response headers') from error
-        headers = {}
-        for line in lines[1:separator]:
-            name, found, value = line.partition(':')
-            if found:
-                key = name.lower()
-                if key == 'content-type' and key in headers:
-                    raise RuntimeError(
-                        'duplicate gh response header: content-type')
-                headers[key] = value.strip()
-        body = '\n'.join(lines[separator + 1:])
-        media_type = headers.get('content-type', '').partition(';')[0].lower()
-        if media_type == 'text/html':
-            data = body
-        elif media_type == 'application/json' or media_type.endswith('+json'):
-            try:
-                data = json.loads(body) if body else None
-            except json.JSONDecodeError as error:
-                raise RuntimeError(
-                    'could not parse gh response body') from error
-        else:
-            detail = media_type or 'missing'
-            raise RuntimeError(
-                f'unsupported gh response media type: {detail}')
-        return Response(int(match.group(1)), data)
+            # Comment writes need fresh PR state before each retry.
+            if method == 'GET' or endpoint == 'markdown':
+                return retry(lambda _: exchange(arguments))
+            return exchange(arguments)
 
     def paginate(self, endpoint: str) -> Response:
         items = []
@@ -213,15 +167,6 @@ def _read(api, method, endpoint, payload=None):
     if response.status != 200:
         raise _GateError(f'GitHub returned {response.status} for {endpoint}')
     return response.data
-
-
-def _write(api, method, endpoint, payload):
-    response = _response(api, method, endpoint, payload)
-    if not 200 <= response.status < 300:
-        detail = _body_detail(response.data)
-        suffix = f': {detail}' if detail else ''
-        raise _GateError(
-            f'GitHub returned {response.status} for {endpoint}{suffix}')
 
 
 def _gate_comment(comments):
@@ -338,12 +283,32 @@ def _resolved_text(actor):
 
 
 def _write_comment(api, repo, pr, comment, body):
-    if comment is None:
-        endpoint = f'repos/{repo}/issues/{pr}/comments'
-        _write(api, 'POST', endpoint, {'body': body})
-    else:
-        endpoint = f"repos/{repo}/issues/comments/{comment['id']}"
-        _write(api, 'PATCH', endpoint, {'body': body})
+    collection = f'repos/{repo}/issues/{pr}/comments'
+    endpoint = collection
+
+    def send(attempt):
+        nonlocal endpoint
+        current = comment
+        if attempt:
+            # An interrupted POST may already have created the marker comment.
+            current = _gate_comment(_page(api, collection))
+            if current and current['body'] == body:
+                return Response(200, current)
+        _revalidate(api, f'repos/{repo}/pulls/{pr}')
+        if current is None:
+            endpoint = collection
+            return api.request('POST', endpoint, {'body': body})
+        endpoint = f"repos/{repo}/issues/comments/{current['id']}"
+        return api.request('PATCH', endpoint, {'body': body})
+
+    try:
+        response = retry(send)
+    except RuntimeError as error:
+        raise _GateError(str(error)) from error
+    if not 200 <= response.status < 300:
+        detail = _body_detail(response.data)
+        suffix = f': {detail}' if detail else ''
+        raise _GateError(f'GitHub returned {response.status} for {endpoint}{suffix}')
 
 
 def _run(api, repo, pr, actor, template, template_path,
@@ -421,12 +386,10 @@ def _run(api, repo, pr, actor, template, template_path,
 
     if not reasons:
         if comment is not None:
-            _revalidate(api, pull_endpoint)
             _write_comment(api, repo, pr, comment, _resolved_text(actor))
         print(f'covered by claimed issue {claimed}')
         return 0
 
-    _revalidate(api, pull_endpoint)
     _write_comment(
         api, repo, pr, comment, _inadmissible_text(actor, reasons))
     print('commented')
