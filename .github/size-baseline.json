@@ -8,7 +8,7 @@
     "tests/test_pr_attribution.py": 970,
     "tests/test_pr_body.py": 541,
     "tests/test_pr_body_closing.py": 645,
-    "tests/test_pr_gate.py": 652,
+    "tests/test_pr_gate.py": 619,
     "tests/test_workflows.py": 906
   }
 }
