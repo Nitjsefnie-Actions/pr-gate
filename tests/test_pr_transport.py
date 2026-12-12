@@ -37,7 +37,13 @@ def reply(status, data=None):
     'connect: operation timed out', 'lookup api.github.com: no such host',
     'lookup api.github.com: Temporary failure in name resolution', 'context deadline exceeded',
     'dial tcp: lookup api.github.com: server misbehaving', 'Could not resolve host: api.github.com',
-    'dial tcp: i/o timeout', 'read: connection reset by peer', 429, 500, 503, 599])
+    'dial tcp: i/o timeout', 'read: connection reset by peer', 429, 500, 503, 599,
+    'Get "https://api.github.com/x": http2: server sent GOAWAY and closed the connection; '
+    'LastStreamID=1, ErrCode=NO_ERROR, debug=""', 'write tcp 10.0.0.1:5->10.0.0.2:443: write: '
+    'broken pipe', *(f'Get "https://api.github.com/x": {reason}\n' for reason in (
+        'Internal Server Error', 'Bad Gateway', 'Service Unavailable', 'Gateway Timeout',
+        'Gateway Time-out', 'Too Many Requests', 'Loop Detected',
+        'Service Temporarily Unavailable'))])
 def test_retry_same_page(api, fault):
     proxy = subprocess.CompletedProcess([], 1, b'HTTP/2 502\n\nBad Gateway', b'')
     replies = [reply(fault), proxy, reply(200, [7])]
@@ -57,7 +63,8 @@ def test_final_status(api, status):
 
 
 @pytest.mark.parametrize('exit_code, stderr, attempts', [
-    (0, b'timeout', 1), (1, b'timeout', 3), (1, b'notEOF', 1), (1, b'gh: EOF in input', 1)])
+    (0, b'timeout', 1), (1, b'timeout', 3), (1, b'notEOF', 1), (1, b'gh: EOF in input', 1),
+    (1, b'Get "x": Proxy Authentication Required', 1), (1, b'x: Bad Gateway in input', 1)])
 def test_without_status(api, exit_code, stderr, attempts):
     result = subprocess.CompletedProcess([], exit_code, b'', stderr)
     with mock.patch('subprocess.run', return_value=result) as run, mock.patch('time.sleep') as wait:

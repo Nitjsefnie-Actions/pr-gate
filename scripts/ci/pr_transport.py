@@ -3,14 +3,20 @@ import json
 import re
 import subprocess
 import time
+from http import HTTPStatus
 from typing import NamedTuple
 
 _STATUS_LINE = re.compile(r'^HTTP/\S+ ([0-9]{3})(?: |$)')
+_REFUSALS = '|'.join(
+    status.phrase for status in HTTPStatus if status == 429 or status >= 500)
 _CONNECTION = re.compile(
     r'error connecting to |connection (?:refused|reset)|timed out|\btimeout\b|'
     r'no such host|temporary failure in name resolution|context deadline exceeded|'
     r'dial tcp: lookup |could not resolve host|\b(?:wsarecv|wsasend|connectex): |'
-    r'\bunexpected EOF\b|(?:^|: )EOF\s*$', re.I | re.M)
+    r'\bunexpected EOF\b|(?:^|: )EOF\s*$|\bGOAWAY\b|broken pipe|'
+    # Go reports a proxy's refused CONNECT by its reason phrase alone.
+    rf': (?:{_REFUSALS}|Gateway Time-out|Service Temporarily Unavailable)\s*$',
+    re.I | re.M)
 
 
 class Response(NamedTuple):
