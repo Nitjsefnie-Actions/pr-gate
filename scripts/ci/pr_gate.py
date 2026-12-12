@@ -50,9 +50,7 @@ INADMISSIBLE_EXIT = 2
 
 
 class GhApi:
-    """Runs `gh api`. request() never raises for an HTTP status; it raises
-    RuntimeError only when gh could not be run or its output is unparsable.
-    """
+    """Run `gh api` and return the final HTTP status to the caller."""
 
     def __init__(self):
         self.gh = shutil.which('gh')
@@ -112,16 +110,7 @@ _BODY_DETAIL_LIMIT = 300
 
 
 def _body_detail(data):
-    """Renders a failed write's response body as one bounded line.
-
-    GitHub's refusal reason travels in the body a 422 returns, so the
-    error string must carry the body's `message` and `errors` beside
-    the status: without them the run's error line quotes a status code
-    and nothing else. Rendering is compact JSON with sorted keys, so
-    the same body always renders identically, collapsed to one line and
-    cut at `_BODY_DETAIL_LIMIT` characters. An absent or empty body
-    renders as the empty string and the message stays status-only.
-    """
+    """Keep GitHub's refusal message and errors on one bounded line."""
     if not data:
         return ''
     if isinstance(data, dict):
