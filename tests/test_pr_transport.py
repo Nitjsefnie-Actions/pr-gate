@@ -91,6 +91,7 @@ def test_comment_write_failure_reported_by_run(api):
             (reply(422, {'message': 'y' * 500}), 1, refused + 'y' * (limit - 3) + '...'),
             (reply(422, data), 1, refused + 'Validation Failed; '
              '{"code":"invalid","field":"body","resource":"IssueComment"}'),
+            *((reply(odd), 1, f'GitHub returned {odd} for {target}') for odd in (101, 307)),
             (reply(500), 3, f'GitHub returned 500 for {target}'),
             (reply('connection reset'), 3, 'could not read gh response: connection reset')]:
         with (mock.patch('subprocess.run', return_value=result) as run,
