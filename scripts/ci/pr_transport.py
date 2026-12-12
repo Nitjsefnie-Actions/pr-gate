@@ -9,7 +9,8 @@ _STATUS_LINE = re.compile(r'^HTTP/\S+ ([0-9]{3})(?: |$)')
 _CONNECTION = re.compile(
     r'error connecting to |connection (?:refused|reset)|timed out|\btimeout\b|'
     r'no such host|temporary failure in name resolution|context deadline exceeded|'
-    r'dial tcp: lookup |could not resolve host', re.I)
+    r'dial tcp: lookup |could not resolve host|\b(?:wsarecv|wsasend|connectex): |'
+    r'\bunexpected EOF\b|(?:^|: )EOF\s*$', re.I | re.M)
 
 
 class Response(NamedTuple):

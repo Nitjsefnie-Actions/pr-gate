@@ -286,9 +286,11 @@ def test_write_failure_message_carries_the_response_body():
             (422, data, ': Validation Failed; '
              '{"code":"invalid","field":"body","resource":"IssueComment"}'),
             (500, None, '')]:
-        with mock.patch('time.sleep'):
-            code, _, _, error = _execute(_RefusedCommentApi(status, response), _valid_body())
+        with mock.patch('time.sleep') as pause:
+            code, writes, _, error = _execute(_RefusedCommentApi(status, response), _valid_body())
         assert code == 1
+        assert _write_sequence(writes) == [('POST', endpoint)] * (3 if status == 500 else 1)
+        assert pause.call_args_list == ([mock.call(1), mock.call(2)] if status == 500 else [])
         assert error == f'pr gate failed: GitHub returned {status} for {endpoint}{detail}\n'
 
 
@@ -335,23 +337,6 @@ def test_unusable_render_fails_without_writes(tmp):
         assert code == 1
         _assert_no_writes(writes)
         assert error == expected
-
-
-def test_failed_comment_write_fails_the_run(tmp):
-    del tmp
-    body = _valid_body('none')
-    rendered = _valid_html(references=_text_html('none'))
-    api = _api(
-        issues={}, rendered=rendered,
-        fail={'POST repos/owner/repo/issues/99/comments'})
-    with mock.patch('time.sleep') as pause:
-        code, writes, _output, error = _execute(api, body)
-    assert code == 1
-    assert _write_sequence(writes) == [('POST', 'repos/owner/repo/issues/99/comments')] * 3
-    assert pause.call_args_list == [mock.call(1), mock.call(2)]
-    assert error == (
-        'pr gate failed: GitHub returned 500 for '
-        'repos/owner/repo/issues/99/comments\n')
 
 
 def test_one_fixing_edit_resolves_the_refusal(tmp):
