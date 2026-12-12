@@ -7,7 +7,8 @@ from unittest import mock
 
 import pytest
 
-from _prgate import ROOT, _gate_comment, _gate_module, _write_gh_stub
+from _prgate import (FakeApi, ROOT, _execute, _gate_comment, _gate_module, _pull,
+                     _valid_body, _write_gh_stub)
 
 
 @pytest.fixture(name='api')
@@ -32,7 +33,10 @@ def reply(status, data=None):
     'connectex: A connection attempt failed because the connected party did not properly '
     'respond after a period of time.',
     'connectex: No connection could be made because the target machine actively refused it.',
-    'unexpected EOF', 'Get "https://api.github.com/x": EOF', 'dial tcp: lookup api: no such host',
+    'unexpected EOF', 'Get "https://api.github.com/x": EOF', 'EOF\ncheck your network',
+    'connect: operation timed out', 'lookup api.github.com: no such host',
+    'lookup api.github.com: Temporary failure in name resolution', 'context deadline exceeded',
+    'dial tcp: lookup api.github.com: server misbehaving', 'Could not resolve host: api.github.com',
     'dial tcp: i/o timeout', 'read: connection reset by peer', 429, 500, 503, 599])
 def test_retry_same_page(api, fault):
     proxy = subprocess.CompletedProcess([], 1, b'HTTP/2 502\n\nBad Gateway', b'')
@@ -52,13 +56,42 @@ def test_final_status(api, status):
     assert wait.call_count == run.call_count - 1
 
 
-@pytest.mark.parametrize('exit_code, attempts', [(0, 1), (1, 3)])
-def test_timeout_without_status(api, exit_code, attempts):
-    result = subprocess.CompletedProcess([], exit_code, b'', b'timeout')
+@pytest.mark.parametrize('exit_code, stderr, attempts', [
+    (0, b'timeout', 1), (1, b'timeout', 3), (1, b'notEOF', 1), (1, b'gh: EOF in input', 1)])
+def test_without_status(api, exit_code, stderr, attempts):
+    result = subprocess.CompletedProcess([], exit_code, b'', stderr)
     with mock.patch('subprocess.run', return_value=result) as run, mock.patch('time.sleep') as wait:
-        with pytest.raises(RuntimeError, match='timeout'):
+        with pytest.raises(RuntimeError, match=stderr.decode()):
             api.request('POST', 'markdown', {'text': 'x'})
     assert (run.call_count, wait.call_count) == (attempts, attempts - 1)
+
+
+def test_comment_write_failure_reported_by_run(api):
+    target = 'repos/owner/repo/issues/99/comments'
+    assert (gate := _gate_module()) is not None
+    limit = gate._BODY_DETAIL_LIMIT
+    data = {'message': 'Validation Failed',
+            'errors': [{'resource': 'IssueComment', 'field': 'body', 'code': 'invalid'}]}
+    refused = f'GitHub returned 422 for {target}: '
+
+    class CommentApi(FakeApi):
+        def request(self, method, endpoint, payload=None):
+            if (method, endpoint) == ('POST', target):
+                return api.request(method, endpoint, payload)
+            return super().request(method, endpoint, payload)
+
+    for result, attempts, detail in [
+            (reply(422, {'message': 'y' * 500}), 1, refused + 'y' * (limit - 3) + '...'),
+            (reply(422, data), 1, refused + 'Validation Failed; '
+             '{"code":"invalid","field":"body","resource":"IssueComment"}'),
+            (reply(500), 3, f'GitHub returned 500 for {target}'),
+            (reply('connection reset'), 3, 'could not read gh response: connection reset')]:
+        with (mock.patch('subprocess.run', return_value=result) as run,
+              mock.patch('time.sleep') as wait):
+            code, writes, _, error = _execute(CommentApi(pull=_pull()), _valid_body())
+        assert (code, writes, error) == (1, [], f'pr gate failed: {detail}\n')
+        assert [c.args[0][4:6] for c in run.call_args_list] == [['POST', target]] * attempts
+        assert wait.call_args_list == [mock.call(i) for i in range(1, attempts)]
 
 
 @pytest.mark.parametrize('outcome', ['landed', 'unchanged', 'closed', 'changed'])

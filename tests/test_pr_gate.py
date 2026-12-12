@@ -20,9 +20,9 @@ from _prgate import (  # noqa: E402
     _execute_without_runtime_escape, _gate_comment, _gate_module,
     _html_body, _inline_marker_comment, _issue, _issue_html, _layout_body,
     _markdown_code_spans,
-    _PaginationApi, _pull, _recorded_writes, _Response, _run_script,
+    _PaginationApi, _recorded_writes, _run_script,
     _runtime_error, _script_fixtures, _text_html, _valid_body, _valid_html,
-    _write_gh_stub, _write_sequence, FakeApi,
+    _write_gh_stub, _write_sequence,
 )
 from _prfootnotes import (  # noqa: E402
     NESTED_HEADING_HTML, NESTED_HEADING_NOTE)
@@ -259,39 +259,6 @@ def test_resolved_notice_is_the_first_line_and_marker_only(tmp):
     assert _write_sequence(writes) == [
         ('PATCH', 'repos/owner/repo/issues/comments/7')]
     assert _comment_body(writes[0]) == f'{RESOLVED_FIRST}\n{MARKER}\n'
-
-
-class _RefusedCommentApi(FakeApi):
-    """Refuse a comment with the supplied GitHub error body."""
-    def __init__(self, status, data):
-        super().__init__(pull=_pull(), issues={})
-        self.refusal = _Response(status, data)
-
-    def request(self, method, endpoint, payload=None):
-        if method == 'POST' and endpoint == 'repos/owner/repo/issues/99/comments':
-            self.calls.append((method, endpoint, payload))
-            self.writes.append((method, endpoint, payload))
-            return self.refusal
-        return super().request(method, endpoint, payload)
-
-
-def test_write_failure_message_carries_the_response_body():
-    endpoint = 'repos/owner/repo/issues/99/comments'
-    assert (gate := _gate_module()) is not None
-    limit = gate._BODY_DETAIL_LIMIT
-    data = {'message': 'Validation Failed',
-            'errors': [{'resource': 'IssueComment', 'field': 'body', 'code': 'invalid'}]}
-    for status, response, detail in [
-            (422, {'message': 'y' * 500}, ': ' + 'y' * (limit - 3) + '...'),
-            (422, data, ': Validation Failed; '
-             '{"code":"invalid","field":"body","resource":"IssueComment"}'),
-            (500, None, '')]:
-        with mock.patch('time.sleep') as pause:
-            code, writes, _, error = _execute(_RefusedCommentApi(status, response), _valid_body())
-        assert code == 1
-        assert _write_sequence(writes) == [('POST', endpoint)] * (3 if status == 500 else 1)
-        assert pause.call_args_list == ([mock.call(1), mock.call(2)] if status == 500 else [])
-        assert error == f'pr gate failed: GitHub returned {status} for {endpoint}{detail}\n'
 
 
 def test_open_admissible_human_close_aborts_resolved_comment_patch(tmp):
