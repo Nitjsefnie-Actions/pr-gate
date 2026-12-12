@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _prgate import (  # noqa: E402
-    BOT, CLI_FOOTER_HTML, OPEN_FIRST, MARKER,
+    CLI_FOOTER_HTML, OPEN_FIRST, MARKER,
     RESOLVED_FIRST, TEMPLATE,
     _api, _assert_gate_message, _assert_no_writes,
     _assert_script_error,
@@ -109,18 +109,19 @@ def test_contributor_marker_comment_is_not_selected(tmp):
     _assert_no_writes(writes)
 
 
-def test_earliest_bot_marker_comment_is_selected(tmp):
-    del tmp
-    later = {
-        'id': 8,
-        'user': {'login': BOT},
-        'body': f'later gate message\n{MARKER}',
-    }
-    code, writes, _output, _error = _execute(
-        _api(comments=[_gate_comment(), later]), _valid_body())
-    assert code == 0
+@pytest.mark.parametrize('issues, expected', [(None, 0), ({}, 2)])
+def test_a_run_leaves_only_the_earliest_gate_comment(issues, expected):
+    others = [_inline_marker_comment(), {**_gate_comment(), 'id': 5, 'user': {'login': 'alice'}}]
+    api = _api(issues=issues, comments=[
+        *others, *({**_gate_comment(), 'id': number} for number in (7, 8, 9))])
+    code, writes, _output, _error = _execute(api, _valid_body())
+    prefix = 'repos/owner/repo/issues/comments/'
+    assert code == expected
     assert _write_sequence(writes) == [
-        ('PATCH', 'repos/owner/repo/issues/comments/7')]
+        ('PATCH', prefix + '7'), ('DELETE', prefix + '8'), ('DELETE', prefix + '9')]
+    assert api.comments == [*others, {**_gate_comment(), 'body': _comment_body(writes[0])}]
+    assert [call[1] for call in api.calls[-6:] if call[0] == 'GET'] == [
+        'repos/owner/repo/pulls/99'] * 3
 
 
 def test_bodies_github_renders_away_are_reported(tmp):

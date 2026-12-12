@@ -160,14 +160,15 @@ def _read(api, method, endpoint, payload=None):
     return response.data
 
 
-def _gate_comment(comments):
+def _gate_comments(comments):
+    found = []
     for comment in comments:
         user = comment.get('user') or {}
         body = comment.get('body') or ''
         lines = (line.rstrip('\r') for line in body.splitlines())
         if user.get('login') == BOT and MARKER in lines:
-            return comment
-    return None
+            found.append(comment)
+    return found
 
 
 def _revalidate(api, pull_endpoint):
@@ -273,33 +274,49 @@ def _resolved_text(actor):
         f'{MARKER}\n')
 
 
-def _write_comment(api, repo, pr, comment, body):
+def _write_comment(api, repo, pr, comments, body):
+    """Bring the first gate comment to `body` and delete any duplicate of it."""
     collection = f'repos/{repo}/issues/{pr}/comments'
     endpoint = collection
 
-    def send(attempt):
+    def write(method, target, payload=None):
         nonlocal endpoint
-        current = comment
+        endpoint = target
+        _revalidate(api, f'repos/{repo}/pulls/{pr}')
+        return api.request(method, target, payload)
+
+    def address(comment):
+        return f"repos/{repo}/issues/comments/{comment['id']}"
+
+    def send(attempt):
+        nonlocal comments
         if attempt:
             # An interrupted POST may already have created the marker comment.
-            current = _gate_comment(_page(api, collection))
-            if current and current['body'] == body:
-                return Response(200, current)
-        _revalidate(api, f'repos/{repo}/pulls/{pr}')
-        if current is None:
-            endpoint = collection
-            return api.request('POST', endpoint, {'body': body})
-        endpoint = f"repos/{repo}/issues/comments/{current['id']}"
-        return api.request('PATCH', endpoint, {'body': body})
+            comments = _gate_comments(_page(api, collection))
+            if comments and comments[0]['body'] == body:
+                return Response(200, comments[0])
+        if not comments:
+            return write('POST', collection, {'body': body})
+        return write('PATCH', address(comments[0]), {'body': body})
 
+    def deliver(request, gone=None):
+        try:
+            response = api.retry(request)
+        except RuntimeError as error:
+            raise _GateError(str(error)) from error
+        if not 200 <= response.status < 300 and response.status != gone:
+            detail = _body_detail(response.data)
+            suffix = f': {detail}' if detail else ''
+            raise _GateError(f'GitHub returned {response.status} for {endpoint}{suffix}')
+
+    deliver(send)
+    # A POST retried while the listing lagged can have left a second comment.
     try:
-        response = api.retry(send)
-    except RuntimeError as error:
-        raise _GateError(str(error)) from error
-    if not 200 <= response.status < 300:
-        detail = _body_detail(response.data)
-        suffix = f': {detail}' if detail else ''
-        raise _GateError(f'GitHub returned {response.status} for {endpoint}{suffix}')
+        for duplicate in map(address, comments[1:]):
+            deliver(lambda _, target=duplicate: write('DELETE', target), gone=404)
+    except _GateError as error:
+        # The verdict is already delivered, and the next write tries again.
+        print(f'pr gate: could not delete a duplicate gate comment: {error}', file=sys.stderr)
 
 
 def _run(api, repo, pr, actor, template, template_path,
@@ -321,7 +338,7 @@ def _run(api, repo, pr, actor, template, template_path,
 
     comments = _page(
         api, f'repos/{repo}/issues/{pr}/comments')
-    comment = _gate_comment(comments)
+    gate_comments = _gate_comments(comments)
 
     if template is None:
         try:
@@ -376,13 +393,13 @@ def _run(api, repo, pr, actor, template, template_path,
         reasons.append(UNCLAIMED_REASON)
 
     if not reasons:
-        if comment is not None:
-            _write_comment(api, repo, pr, comment, _resolved_text(actor))
+        if gate_comments:
+            _write_comment(api, repo, pr, gate_comments, _resolved_text(actor))
         print(f'covered by claimed issue {claimed}')
         return 0
 
     _write_comment(
-        api, repo, pr, comment, _inadmissible_text(actor, reasons))
+        api, repo, pr, gate_comments, _inadmissible_text(actor, reasons))
     print('commented')
     return _refused_exit(reasons)
 

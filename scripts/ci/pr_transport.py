@@ -117,7 +117,7 @@ def exchange(arguments, timeout):
     status = int(match.group(1))
     headers, data, unreadable = {}, None, None
     try:
-        data = _body(lines, headers)
+        data = None if status == 204 else _body(lines, headers)
     except RuntimeError as error:
         unreadable = error
     _refuse_rate_limit(status, headers, data, arguments[5])
