@@ -1,14 +1,14 @@
 {
   "trees": {
-    "tests/": 7283
+    "tests/": 7280
   },
   "schema_version": 1,
   "baseline": {
     "tests/_prgate.py": 749,
-    "tests/test_pr_attribution.py": 970,
+    "tests/test_pr_attribution.py": 929,
     "tests/test_pr_body.py": 541,
     "tests/test_pr_body_closing.py": 645,
-    "tests/test_pr_gate.py": 619,
+    "tests/test_pr_gate.py": 591,
     "tests/test_workflows.py": 906
   }
 }
