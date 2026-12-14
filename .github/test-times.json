@@ -52,7 +52,8 @@
       ],
       "tests/test_pr_gate.py": [
         18.05,
-        9.32
+        9.32,
+        23.63
       ],
       "tests/test_pr_gate_claims.py": [
         0.02
@@ -67,7 +68,8 @@
         0.0
       ],
       "tests/test_pr_transport.py": [
-        1.24
+        1.24,
+        2.72
       ],
       "tests/test_workflows.py": [
         3.04,
