@@ -40,7 +40,8 @@
       "tests/test_pr_bug_whitespace.py": [
         7.4,
         4.65,
-        3.45
+        3.45,
+        10.4
       ],
       "tests/test_pr_commits.py": [
         13.38,
