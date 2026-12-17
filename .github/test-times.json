@@ -382,7 +382,8 @@
       ],
       "tests/test_conftest.py": [
         13.82,
-        19.3
+        19.3,
+        10.28
       ],
       "tests/test_pr_attribution.py": [
         5.63,
