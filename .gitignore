@@ -43,6 +43,7 @@
 !.github/workflows/audit.yml
 !.github/workflows/secrets.yml
 !.github/workflows/pin-guard.yml
+!.github/workflows/readme-pin.yml
 !scripts/
 scripts/*
 !scripts/ci/

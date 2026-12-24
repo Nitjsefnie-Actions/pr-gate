@@ -334,18 +334,17 @@ def test_documented_consumer_uses_the_canonical_sha_pinned_action(tmp):
 
 def test_required_checks_run_unfiltered_on_every_pull_request_and_main_push(tmp):
     del tmp
-    for name in ('tests.yml', 'lint.yml'):
+    for name in ('tests.yml', 'lint.yml', 'readme-pin.yml'):
         events = _workflow(name)['on']
         assert set(events) == {'push', 'pull_request', 'workflow_dispatch'}, name
         assert not (events['pull_request'] or {}), f'{name}: filtered PR trigger'
         # Unfiltered, like claim, comment-ratchet and size-ratchet: a
         # ratchet-only commit re-measures the same values, so no ratchet
-        # commits anything — no loop; and
-        # every required context runs on every main push tip.
+        # commits anything: no loop, and every required context runs on every tip.
         assert events['push'] == {'branches': ['main']}, name
     # Every push-on-main gate shares its group per SHA: a newer push must not
     # cancel an older commit's still-running required run. A PR keeps one.
-    for name in ('tests', 'lint', 'types', 'actionlint'):
+    for name in ('tests', 'lint', 'types', 'actionlint', 'readme-pin'):
         assert _workflow(f'{name}.yml')['concurrency'] == {
             'group': name + "-${{ github.event_name == 'push' && github.sha || github.ref }}",
             'cancel-in-progress': 'true'}, name
@@ -401,6 +400,7 @@ def test_workflow_jobs_keep_exact_permissions_and_timeouts(tmp):
         'types.yml': ({'contents': 'read'}, {'types': (None, '10')}),
         'pin-guard.yml': ({'contents': 'read', 'pull-requests': 'write'}, {
             'pin-guard': (None, '5')}),
+        'readme-pin.yml': ({'contents': 'read'}, {'readme-pin': (None, '5')}),
         'claim.yml': (None, {'claim': ({'issues': 'write',
                                         'pull-requests': 'write'}, '5')}),
         'pr-gate.yml': ({'contents': 'read', 'issues': 'read',

@@ -130,7 +130,9 @@ version, a `feat` commit the minor, and anything else the patch. `v*` tags
 are permanent reviewability metadata naming reviewed states; consumer pins
 stay full SHAs with `# vX.Y.Z` version comments. Dependabot is expected to
 propose moving the workflow's pin — SHA and version comment together — when
-a release is cut.
+a release is cut. README's pin moves with it: the actionlint job fails when
+the two differ, and the `readme-pin` workflow fails when README's pin is
+neither of the two newest releases.
 
 Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Enforcement reports go privately
 to Nitjsefnie at [zmatek.peter@gmail.com](mailto:zmatek.peter@gmail.com).
