@@ -56,6 +56,11 @@ hash-verified at install time and updated by Dependabot; its installation
 steps checksum-verify actionlint.
 Zizmor can run offline locally; disclose that limitation when reporting results.
 
+The coverage cell is `ubuntu-latest / Python 3.15`, not the
+`ubuntu-latest-py3.15` of test-ratchet's README. test-ratchet treats the cell
+as an opaque label, and that spelling keys every recorded timing in
+`.github/test-times.json`: a rename changes no check and orphans those timings.
+
 The Python lint and type gates run the tools pinned in
 `requirements-lint.txt` (installed with `--require-hashes`, as the workflows
 do; Dependabot proposes the version bumps). pycodestyle's line ceiling is the
