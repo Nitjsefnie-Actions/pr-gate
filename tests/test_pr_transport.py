@@ -7,13 +7,20 @@ from unittest import mock
 
 import pytest
 
-from _prgate import (FakeApi, ROOT, _execute, _gate_comment, _gate_module, _pull,
-                     _valid_body, _write_gh_stub)
+from _prgate import FakeApi, ROOT, _execute, _gate_comment, _pull, _valid_body, _write_gh_stub
+from scripts.ci import pr_gate as gate
+
+
+@pytest.fixture(name='clock')
+def clock_fixture():
+    now = [1000.0]
+    with (mock.patch('time.monotonic', side_effect=lambda: now[0]),
+          mock.patch('time.sleep', side_effect=lambda wait: now.append(now.pop() + wait))):
+        yield now
 
 
 @pytest.fixture(name='api')
-def cli_fixture():
-    assert (gate := _gate_module()) is not None
+def cli_fixture(clock):  # pylint: disable=unused-argument
     client = gate.GhApi()
     client.gh = 'gh'
     return client
@@ -75,7 +82,6 @@ def test_without_status(api, exit_code, stderr, attempts):
 
 def test_comment_write_failure_reported_by_run(api):
     target = 'repos/owner/repo/issues/99/comments'
-    assert (gate := _gate_module()) is not None
     limit = gate._BODY_DETAIL_LIMIT
     data = {'message': 'Validation Failed',
             'errors': [{'resource': 'IssueComment', 'field': 'body', 'code': 'invalid'}]}
@@ -122,23 +128,19 @@ def test_rate_limit_wait(api, status, headers, message, wait):
 @pytest.mark.parametrize('headers, waits, detail', [
     ('Retry-After: 1500\n', [], 'API rate limit exceeded; GitHub asks for a wait of 1500 s'),
     ('', [60], 'API rate limit exceeded; GitHub gives no wait')])
-def test_unaffordable_rate_limit(api, headers, waits, detail):
+def test_unaffordable_rate_limit(api, clock, headers, waits, detail):
     limited = reply(403, {'message': 'API rate\nlimit exceeded'}, headers)
-    clock = [1000.0]
     with (mock.patch('subprocess.run', return_value=limited) as run,
-          mock.patch('time.monotonic', side_effect=lambda: clock[0]),
-          mock.patch('time.sleep', side_effect=lambda wait: clock.append(
-              clock.pop() + wait)) as sleep, pytest.raises(RuntimeError) as failure):
+          pytest.raises(RuntimeError) as failure):
         api.request('GET', 'repos/o/r/pulls/7')
     assert str(failure.value) == f'GitHub returned 403 for repos/o/r/pulls/7: {detail}'
     assert run.call_count == len(waits) + 1
-    assert sleep.call_args_list == [mock.call(wait) for wait in waits]
+    assert clock[0] - 1000 == sum(waits)
 
 
 @pytest.mark.parametrize('seconds, fails', [(1, True), (10, True), (59, False), (90, True)])
-def test_nested_retries_share_one_window(api, seconds, fails):
-    assert (gate := _gate_module()) is not None
-    clock, reads = [1000.0], []
+def test_nested_retries_share_one_window(api, clock, seconds, fails):
+    reads = []
 
     def run(arguments, timeout=1000, **_):
         clock[0] += min(seconds, timeout)
@@ -151,16 +153,13 @@ def test_nested_retries_share_one_window(api, seconds, fails):
             return reply(500)
         return reply(200, [] if arguments[5].endswith('comments') else {'state': 'open'})
 
-    with (mock.patch('subprocess.run', side_effect=run), pytest.raises(RuntimeError),
-          mock.patch('time.monotonic', side_effect=lambda: clock[0]),
-          mock.patch('time.sleep', side_effect=lambda wait: clock.append(clock.pop() + wait))):
+    with mock.patch('subprocess.run', side_effect=run), pytest.raises(RuntimeError):
         gate._write_comment(api, 'o/r', '7', [], 'text')
     assert clock[0] - 1000 <= 130
 
 
-def test_window_counts_only_retrying_and_covers_writes(api):
-    assert (gate := _gate_module()) is not None
-    clock, lost = [1000.0], reply('connection reset')
+def test_window_counts_only_retrying_and_covers_writes(api, clock):
+    lost = reply('connection reset')
     replies = [lost, reply(200, 1), reply(500), reply(200, 2), lost, lost, reply(200, {
         'state': 'open'}), lost]
 
@@ -168,10 +167,9 @@ def test_window_counts_only_retrying_and_covers_writes(api):
         clock[0] += 22
         return replies.pop(0)
 
-    with (mock.patch('subprocess.run', side_effect=run),
-          mock.patch('time.monotonic', side_effect=lambda: clock[0]), mock.patch('time.sleep')):
+    with mock.patch('subprocess.run', side_effect=run), mock.patch('time.sleep'):
         assert api.request('GET', 'x').data == 1
-        clock[0] += 500
+        clock[0] += 80
         assert api.request('GET', 'x').data == 2
         with pytest.raises(RuntimeError, match='reset'):
             api.request('GET', 'x')
@@ -180,21 +178,25 @@ def test_window_counts_only_retrying_and_covers_writes(api):
     assert not replies
 
 
-def test_calls_after_a_long_wait_get_time_to_finish(api):
-    assert (gate := _gate_module()) is not None
-    clock, limits, opened = [1000.0], [], reply(200, {'state': 'open'})
-    replies = [opened, reply(429, None, 'Retry-After: 100\n'), reply(200, []), opened, reply(201)]
+@pytest.mark.parametrize('pages, seconds, limited, code', [
+    (1, 5, True, 2), (49, 1, True, 2), (10, 9, True, 1), (17, 9.9, False, 2), (49, 9.9, False, 1)])
+def test_calls_get_time_to_finish_until_the_run_ends(
+        api, clock, capsys, pages, seconds, limited, code):
+    limits, opened = [], reply(200, {'state': 'open'})
+    listing = [reply(200, [{}] * 100)] * (pages - 1) + [reply(200, [])]
+    retried = [reply(429, None, 'Retry-After: 100\n'), *listing, opened] * limited
+    replies = [opened, *listing, reply(200, ''), opened, *retried, reply(201)]
 
     def run(_arguments, timeout, **_):
-        clock[0] += 5
+        clock[0] += seconds
         limits.append(timeout)
         return replies.pop(0)
 
-    with (mock.patch('subprocess.run', side_effect=run),
-          mock.patch('time.monotonic', side_effect=lambda: clock[0]),
-          mock.patch('time.sleep', side_effect=lambda wait: clock.append(clock.pop() + wait))):
-        gate._write_comment(api, 'o/r', '7', [], 'text')
-    assert limits == [60, 60, 10, 10, 10]
+    with mock.patch('subprocess.run', side_effect=run):
+        assert gate.run(api, 'o/r', '7', 'alice', '## Summary\n<!-- optional -->') == code
+    assert ('the run took longer than 240 s' in capsys.readouterr().err) == (code == 1)
+    assert clock[0] - 1000 <= 250
+    assert pages > 1 or limits == [60] * 5 + [10] * 3
 
 
 def test_hung_call_is_retried(api):
@@ -209,7 +211,6 @@ def test_hung_call_is_retried(api):
 @pytest.mark.parametrize('outcome', ['landed', 'unchanged', 'closed', 'changed'])
 @pytest.mark.parametrize('existing', [True, False])
 def test_lost_comment_reply(api, outcome, existing):
-    assert (gate := _gate_module()) is not None
     comment = _gate_comment()
     old = dict(comment, body='old ' + comment['body'])
     initial = old if existing else None
@@ -238,7 +239,6 @@ def test_lost_comment_reply(api, outcome, existing):
     (subprocess.CompletedProcess([], 0, b'HTTP/2 204 No Content\nServer: x\n\n', b''), False),
     (reply(404, {'message': 'no'}), False), (reply(403, {'message': 'no'}), True)])
 def test_lost_delete_reply(api, capsys, answer, refused):
-    assert (gate := _gate_module()) is not None
     opened, gone = reply(200, {'state': 'open'}), reply('connection reset')
     replies = [opened, reply(200), opened, gone, opened, answer]
     comments = [_gate_comment(), dict(_gate_comment(), id=8)]
