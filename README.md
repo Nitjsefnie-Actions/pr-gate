@@ -135,6 +135,8 @@ rate limit (HTTP 429, or a 403 GitHub marks as one) after the wait that
 names none. One run spends at most two minutes on failed calls, waits and
 retries before it stops retrying: a longer wait fails the run at once, with the
 wait in its error. Other HTTP errors are final.
+A run makes no new call once it is four minutes old: it fails instead, so it
+ends inside the job's five minutes however many comments the PR has.
 Before retrying a comment write, the gate checks for its marker again. If the
 earlier write already delivered the intended text, the gate leaves that
 comment alone.

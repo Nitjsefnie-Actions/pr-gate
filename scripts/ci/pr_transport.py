@@ -1,6 +1,5 @@
 """Run GitHub CLI requests and retry temporary transport or service failures."""
 import json
-import math
 import re
 import subprocess
 import time
@@ -21,6 +20,7 @@ _CONNECTION = re.compile(
 
 
 # Seconds; together they fit the five-minute job in README.md.
+RUN_WINDOW = 240
 RETRY_WINDOW = 120
 CALL_TIMEOUT = 60
 REPEAT_TIMEOUT = 10  # GitHub ends a request after this long
@@ -44,26 +44,30 @@ def _transient(status):
 
 
 class Retry:
-    """Allow each call two retries, and the run one window of time spent on them.
+    """Allow each call two retries, and the run one window for them and one end.
 
     The caller can reconcile a write before replaying it.
     """
 
     def __init__(self):
         self.left: float = RETRY_WINDOW
-        self.deadline = math.inf
+        self.end = time.monotonic() + RUN_WINDOW
+        self.deadline = self.end
 
     def __call__(self, send):
-        nested = self.deadline < math.inf
+        nested = self.deadline < self.end
         try:
             return self._repeat(send)
         finally:
-            if not nested and self.deadline < math.inf:
+            if not nested and self.deadline < self.end:
                 self.left = self.deadline - time.monotonic()
-                self.deadline = math.inf
+                self.deadline = self.end
 
     def call_timeout(self):
-        return min(CALL_TIMEOUT, max(REPEAT_TIMEOUT, self.deadline - time.monotonic()))
+        now = time.monotonic()
+        if now > self.end:
+            raise RuntimeError(f'the run took longer than {RUN_WINDOW} s')
+        return min(CALL_TIMEOUT, max(REPEAT_TIMEOUT, self.deadline - now))
 
     def _repeat(self, send):
         attempt = 0
