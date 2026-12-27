@@ -198,4 +198,4 @@ Participation follows [Contributor Covenant 2.1](CODE_OF_CONDUCT.md).
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 The parser and controller originate in the Daedalus/Overflow gate; captured
-GitHub renderings are retained as regression fixtures. Code is [MIT licensed](LICENSE).
+GitHub renderings are retained as regression fixtures. Licensed under [MITNC-1.1](LICENSE) (MIT + No Capture). It gives the MIT permissions to everyone except the AI labs its section 2 excludes, and is source-available, not OSI open source. Versions published under MIT stay under [MIT](LICENSES/MIT.txt).
