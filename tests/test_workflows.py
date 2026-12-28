@@ -393,9 +393,9 @@ def test_workflow_jobs_keep_exact_permissions_and_timeouts(tmp):
         'tests.yml': ({'contents': 'read'}, {
             'plan': (None, '10'), 'test': (None, '10'),
             'report': (report, '10')}),
-        'actionlint.yml': ({'contents': 'read'}, {
-            'actionlint': (None, '15')}),
-        'audit.yml': ({'contents': 'read'}, {'pip-audit': (None, '15')}),
+        'actionlint.yml': ({'contents': 'read'}, {'actionlint': (None, '15')}),
+        'audit.yml': ({'contents': 'read'}, {
+            'pip-audit': ({'contents': 'read', 'issues': 'write'}, '15')}),
         'lint.yml': ({'contents': 'read'}, {'lint': (None, '10')}),
         'types.yml': ({'contents': 'read'}, {'types': (None, '10')}),
         'pin-guard.yml': ({'contents': 'read', 'pull-requests': 'write'}, {
