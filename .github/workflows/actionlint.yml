@@ -128,7 +128,7 @@ jobs:
         # job rather than a new one, for the freshness step's reason above.
         # After the freshness step: both compare the head against freshly
         # fetched main, and both must read the rebased head.
-        uses: Nitjsefnie-Actions/commit-scopes@8de5cf8631e2cbb0069ebf840918c07ff5f05f74 # v1.1.0
+        uses: Nitjsefnie-Actions/commit-scopes@20534b5fc127f996cc0877dadd829f4b81f15af8 # v1.1.1
 
       - name: Check the README pin matches pr-gate.yml
         # Dependabot's github-actions ecosystem reads workflow files and action
